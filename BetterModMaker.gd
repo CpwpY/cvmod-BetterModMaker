@@ -52,16 +52,39 @@ const DANGEROUS_HARD := [
 	"ProjectSettings.load_resource_pack", "ProjectSettings.save",
 ]
 const DANGEROUS_WARN := ["FileAccess", "DirAccess", "OS.get_environment", "ResourceSaver", "ProjectSettings.", "ResourceLoader.load"]
-const EVENT_KEYS := ["skill", "frame"]
-const EVENT_TEXT := ["当按下技能键（Skill）", "当每帧（AI/自动时每帧）"]
-const COND_KEYS := ["always", "stage", "not_stage", "opp_score_ge", "own_score_lt", "own_score_ge", "ball_own", "ball_enemy", "ball_high", "ball_low", "ball_speed_ge", "ball_hit_ge", "ball_hit_eq", "on_floor", "in_air", "can_spike", "can_dash", "st_ge", "ball_dist_lt", "is_servicer", "random"]
-const COND_TEXT := ["总是", "仅闯关模式", "非闯关模式", "对手分数 ≥ N", "己方分数 < N", "己方分数 ≥ N", "球在本方半场", "球在对方半场", "球高于网", "球低于网", "球速 ≥ N", "触球次数 ≥ N", "触球次数 = N", "我在地面", "我在空中", "我可以扣球", "我可以冲刺", "体力 ≥ N%", "离球距离 < N", "我是发球者", "随机概率 < N%"]
+const EVENT_KEYS := ["skill", "frame", "atk", "first_dig", "service"]
+const EVENT_TEXT := ["当按下技能键（Skill）", "当每帧（AI/自动时每帧）", "当我的扣球出球（攻击 Buff）", "当该我接一传", "当该我发球"]
+const EVENT_HELP := {
+	"skill": "按 Skill 键（或 AI 调 skill）时执行；func skill()",
+	"frame": "每帧执行，叠加在原生 AI 之后；func _process(delta)",
+	"atk": "我的扣球出球瞬间（player_atk_add_force）；用来给球附加 冰/冲击波/狂暴 Buff",
+	"first_dig": "轮到我接一传时（first_dig）；可放「自动释放技能」等",
+	"service": "轮到我发球时（service）；可放「自动释放技能」等",
+}
+const COND_KEYS := ["always", "stage", "not_stage", "opp_score_ge", "own_score_lt", "own_score_ge", "ball_own", "ball_enemy", "ball_high", "ball_low", "ball_speed_ge", "ball_hit_ge", "ball_hit_eq", "on_floor", "in_air", "can_spike", "can_dash", "st_ge", "ball_dist_lt", "is_servicer", "ball_not_service", "ball_not_falled", "random"]
+const COND_TEXT := ["总是", "仅闯关模式", "非闯关模式", "对手分数 ≥ N", "己方分数 < N", "己方分数 ≥ N", "球在本方半场", "球在对方半场", "球高于网", "球低于网", "球速 ≥ N", "触球次数 ≥ N", "触球次数 = N", "我在地面", "我在空中", "我可以扣球", "我可以冲刺", "体力 ≥ N%", "离球距离 < N", "我是发球者", "球不是发球", "球没落地", "随机概率 < N%"]
 const COND_DEFAULT := {"opp_score_ge": 23, "own_score_lt": 25, "own_score_ge": 25, "ball_speed_ge": 1000, "ball_hit_ge": 2, "ball_hit_eq": 2, "st_ge": 50, "ball_dist_lt": 150, "random": 50}
 const COND_NEEDS := ["opp_score_ge", "own_score_lt", "own_score_ge", "ball_speed_ge", "ball_hit_ge", "ball_hit_eq", "st_ge", "ball_dist_lt", "random"]
-const ACTION_KEYS := ["set_score", "add_score", "set_score_opp_plus", "set_opp_score", "set_target", "move_left", "move_right", "move_stop", "move_to", "move_under_ball", "move_default", "move_defend", "jump", "dash_left", "dash_right", "dash_up", "dash_down", "dash_ball", "dash_target", "defend_on", "defend_off", "atk_soft", "atk_heavy", "pass", "dig_atk", "dig_defend", "dig_drop", "serve", "cancel_jump", "skill_cd_clear", "heal_st"]
-const ACTION_TEXT := ["己方分数设为 N", "己方分数 + N", "己方分数设为 对手 + N", "对方分数设为 N", "关卡目标分设为 N", "向左移动（持续）", "向右移动（持续）", "停下", "移动到 X 坐标 N", "跑到球下方（偏移 N）", "回默认位置（偏移 N）", "防守站位", "跳跃", "向左冲刺", "向右冲刺", "向上冲刺", "向下冲刺", "冲向球", "冲向落点", "张臂防守", "放下手臂", "平扣（Normal）", "重扣（Kill）", "传球（PassBall）", "进攻接球（Atk）", "防守接球（Defend）", "吊球/放小球（DropBall）", "发球（service）", "取消跳跃", "技能冷却清零", "体力回满"]
-const ACTION_DEFAULT := {"set_score": 25, "add_score": 1, "set_score_opp_plus": 2, "set_opp_score": 0, "set_target": 5, "move_to": 0, "move_under_ball": 0, "move_default": 0}
-const ACTION_NEEDS := ["set_score", "add_score", "set_score_opp_plus", "set_opp_score", "set_target", "move_to", "move_under_ball", "move_default"]
+const EFFECT_SPEC := {
+	"set_score": {"cat": "规则", "text": "己方分数设为", "a1": 25, "a1_label": "分数"},
+	"set_score_opp_plus": {"cat": "规则", "text": "己方分数设为 对手 +", "a1": 2, "a1_label": "加成"},
+	"set_target": {"cat": "规则", "text": "关卡目标分设为", "a1": 5, "a1_label": "目标分"},
+	"buff_ice": {"cat": "攻击 Buff", "text": "给球附加 冰冻（IceBuff）"},
+	"buff_shockwave": {"cat": "攻击 Buff", "text": "给球附加 冲击波（ShockwaveBuff）"},
+	"buff_violence": {"cat": "攻击 Buff", "text": "给球附加 狂暴（ViolenceBuff）"},
+	"pull_ball": {"cat": "球", "text": "拉球 / 钩爪", "a1": 1000000, "a1_label": "力度", "a2": 1, "a2_label": "时间(秒)"},
+	"pull_self": {"cat": "球", "text": "拉自己向球（追击）", "a1": 4000000, "a1_label": "力度", "a2": 80, "a2_label": "停距"},
+	"shoot": {"cat": "球", "text": "定向发射（射手）", "a1": 10000, "a1_label": "速度"},
+	"dash_target": {"cat": "位移", "text": "冲刺到落点（自由人）"},
+	"dash_ball": {"cat": "位移", "text": "冲向球"},
+	"line": {"cat": "表现", "text": "连线特效（LineEffect）"},
+	"sound": {"cat": "表现", "text": "播放音效", "opt": ["hunter", "claw", "eater", "builder", "ice", "shooter", "shootered"], "opt_label": "音效"},
+	"cooldown": {"cat": "自身", "text": "技能冷却设为", "a1": 5, "a1_label": "秒"},
+	"time_stop": {"cat": "特殊", "text": "时间停止", "a1": 5, "a1_label": "秒"},
+	"call_skill": {"cat": "AI 触发", "text": "自动释放技能（skill）"},
+}
+const EFFECT_ORDER := ["set_score", "set_score_opp_plus", "set_target", "buff_ice", "buff_shockwave", "buff_violence", "pull_ball", "pull_self", "shoot", "dash_target", "dash_ball", "line", "sound", "cooldown", "time_stop", "call_skill"]
+const EFFECT_CAT_ORDER := ["规则", "攻击 Buff", "球", "位移", "表现", "自身", "特殊", "AI 触发"]
 
 var _booted := false
 var _layer: CanvasLayer
@@ -77,6 +100,11 @@ var _cover_tex: Texture2D
 var _fields: Dictionary = {}
 var _blocks: Array = []
 var _block_rows: Array = []
+var _mm_id_seq := 0
+var _mm_blocks_scroll: ScrollContainer
+var _mm_canvas: VBoxContainer
+var _mm_active_hat := ""
+var _mm_active_stack: Dictionary = {}
 var _block_controls: Array = []
 var _advanced_check: CheckBox
 var _script_edit: TextEdit
@@ -262,7 +290,9 @@ func _editor_field(parent: GridContainer, key: String, label_text: String, value
 
 
 func _make_row_label(parent: Control, text: String, size: int = 20, color: Color = Color(0.6, 0.9, 1.0)) -> void:
-	parent.add_child(_label(text, size, color))
+	var l := _label(text, size, color, true)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(l)
 
 
 func _open_main() -> void:
@@ -365,8 +395,8 @@ func _show_home() -> void:
 	var new_row := HBoxContainer.new()
 	new_row.add_theme_constant_override("separation", 10)
 	_content.add_child(new_row)
-	new_row.add_child(_btn("＋ 新建球员（空）", _new_empty_player, 200, 44))
-	new_row.add_child(_btn("＋ 新建球员（Getter 模板）", _new_getter_player, 250, 44))
+	new_row.add_child(_btn("＋ 新建球员（空）", _new_empty_player, 190, 44))
+	new_row.add_child(_btn("＋ 从模板新建…", _show_template_modal, 190, 44))
 	new_row.add_child(_btn("导入本地 mod 上架", _choose_import_dir, 190, 44))
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -502,41 +532,15 @@ func _write_bytes(path: String, bytes: PackedByteArray) -> bool:
 
 
 func _new_empty_player() -> void:
-	_new_player("", false)
+	_new_from_template("empty")
 
 
 func _new_getter_player() -> void:
-	_new_player("Getter", true)
+	_new_from_template("getter")
 
 
-func _new_player(id: String, getter: bool) -> void:
-	var pid := id
-	if pid.is_empty():
-		pid = "MyPlayer"
-		var n := 2
-		while DirAccess.dir_exists_absolute(PROJECTS.path_join(pid)):
-			pid = "MyPlayer%d" % n
-			n += 1
-	var p := {
-		"type": "player", "mod_id": pid, "display_name": ("Getter" if getter else pid),
-		"author": "CPY", "version": "1.0.0", "description": ("闯关模式专用球员 Getter（BetterModMaker 生成）" if getter else "用 BetterModMaker 做的球员"),
-		"cover": "", "advanced": false, "uploaded_repo": "", "installed": false, "exported": false,
-		"event": "skill",
-		"blocks": ([{"cond": "stage", "c1": 0, "action": "set_score", "a1": 25}, {"cond": "opp_score_ge", "c1": 23, "action": "set_score_opp_plus", "a1": 2}] if getter else []),
-		"script": "",
-	}
-	for k in PLAYER_DEFAULTS.keys():
-		p[k] = PLAYER_DEFAULTS[k]
-	if getter:
-		p["cost"] = -1
-		p["color"] = "#ffd15c"
-		p["outline_color"] = "#5a3300"
-	p["script"] = _generate_action_script(p)
-	_project = p
-	_project_dir = pid
-	DirAccess.make_dir_recursive_absolute(PROJECTS.path_join(pid))
-	_save_project()
-	_show_editor()
+func _new_player(_id: String, getter: bool) -> void:
+	_new_from_template("getter" if getter else "empty")
 
 
 func _save_project() -> void:
@@ -580,6 +584,8 @@ func _show_editor() -> void:
 	_pal_action = null
 	_advanced_check = null
 	_script_edit = null
+	_mm_canvas = null
+	_mm_blocks_scroll = null
 	_normalize_project(_project)
 	_cover_tex = _load_cover_texture(_project_dir, _project)
 	_clear(_content)
@@ -690,30 +696,226 @@ func _build_import_fields(body: VBoxContainer) -> void:
 	body.add_child(_label("源目录：" + note + "（校验会扫描全部 .gd：联网/执行外部程序拦截，普通本地读写只提示）", 13, Color(0.7, 0.75, 0.85), true))
 
 
-func _normalize_project(p: Dictionary) -> void:
-	if p.is_empty():
+func _next_mm_id(prefix: String = "s") -> String:
+	_mm_id_seq += 1
+	return "%s%d" % [prefix, _mm_id_seq]
+
+
+func _assign_mm_ids(stmt: Dictionary) -> void:
+	if stmt.is_empty():
 		return
-	if not p.has("event") or not EVENT_KEYS.has(str(p.get("event", "skill"))):
-		p["event"] = "skill"
-	var raw: Array = p.get("blocks", []) if p.get("blocks", []) is Array else []
-	var out: Array = []
-	for b in raw:
-		if not (b is Dictionary):
-			continue
+	if str(stmt.get("id", "")).is_empty():
+		stmt["id"] = _next_mm_id()
+	for key in ["then", "else", "body"]:
+		var arr = stmt.get(key, [])
+		if arr is Array:
+			for c in arr:
+				if c is Dictionary:
+					_assign_mm_ids(c)
+
+
+func _normalize_stmt(b: Dictionary) -> Dictionary:
+	if b.is_empty():
+		return {}
+	if not b.has("type"):
+		# v0.2 旧积木：cond/c1/action/a1 → if + effect
 		var cond := str(b.get("cond", "always"))
 		if cond == "opp_ge":
 			cond = "opp_score_ge"
 		if not COND_KEYS.has(cond):
 			cond = "always"
-		var act := str(b.get("action", b.get("effect", "set_score")))
-		if act == "none":
-			act = "set_score"
-		if not ACTION_KEYS.has(act):
-			act = "set_score"
-		var c1 := int(b.get("c1", b.get("cond_val", COND_DEFAULT.get(cond, 0))))
-		var a1 := int(b.get("a1", b.get("value", ACTION_DEFAULT.get(act, 0))))
-		out.append({"cond": cond, "c1": c1, "action": act, "a1": a1})
-	p["blocks"] = out
+		var act := str(b.get("action", b.get("effect", "")))
+		if not EFFECT_SPEC.has(act):
+			return {}
+		var a1 := int(b.get("a1", b.get("value", EFFECT_SPEC[act].get("a1", 0))))
+		var c1 := int(b.get("c1", b.get("cond_val", 0)))
+		var eff := {"type": "effect", "action": act, "a1": a1, "a2": int(EFFECT_SPEC[act].get("a2", 0)), "opt": str(EFFECT_SPEC[act].get("opt", [""])[0]) if EFFECT_SPEC[act].has("opt") else ""}
+		_assign_mm_ids(eff)
+		if cond == "always":
+			return eff
+		var blk := {"type": "if", "cond": cond, "c1": c1, "then": [eff], "else": []}
+		_assign_mm_ids(blk)
+		return blk
+	var t := str(b.get("type", ""))
+	var out := b.duplicate(true)
+	match t:
+		"if":
+			out["cond"] = str(out.get("cond", "always"))
+			if not COND_KEYS.has(out["cond"]):
+				out["cond"] = "always"
+			out["c1"] = int(out.get("c1", COND_DEFAULT.get(out["cond"], 0)))
+			out["then"] = []
+			out["else"] = []
+			for key in ["then", "else"]:
+				var arr0 = b.get(key, [])
+				if arr0 is Array:
+					for c in arr0:
+						if c is Dictionary:
+							var nb := _normalize_stmt(c)
+							if not nb.is_empty():
+								out[key].append(nb)
+		"repeat_until":
+			out["cond"] = str(out.get("cond", "always"))
+			if not COND_KEYS.has(out["cond"]):
+				out["cond"] = "always"
+			out["c1"] = int(out.get("c1", COND_DEFAULT.get(out["cond"], 0)))
+			out["body"] = []
+			var arrb = b.get("body", [])
+			if arrb is Array:
+				for c in arrb:
+					if c is Dictionary:
+						var nbr := _normalize_stmt(c)
+						if not nbr.is_empty():
+							out["body"].append(nbr)
+		"repeat":
+			out["times"] = max(1, int(out.get("times", 3)))
+			out["body"] = []
+			var arr1 = b.get("body", [])
+			if arr1 is Array:
+				for c in arr1:
+					if c is Dictionary:
+						var nb2 := _normalize_stmt(c)
+						if not nb2.is_empty():
+							out["body"].append(nb2)
+		"wait":
+			out["sec"] = max(0, int(out.get("sec", 1)))
+		"effect":
+			var act2 := str(out.get("action", ""))
+			if not EFFECT_SPEC.has(act2):
+				return {}
+			out["a1"] = int(out.get("a1", EFFECT_SPEC[act2].get("a1", 0)))
+			out["a2"] = int(out.get("a2", EFFECT_SPEC[act2].get("a2", 0)))
+			var opts: Array = EFFECT_SPEC[act2].get("opt", [])
+			out["opt"] = str(out.get("opt", opts[0] if not opts.is_empty() else ""))
+			if not opts.is_empty() and not opts.has(out["opt"]):
+				out["opt"] = opts[0]
+		_:
+			return {}
+	_assign_mm_ids(out)
+	return out
+
+
+func _count_mm_stmts(stmts: Array) -> int:
+	var n := 0
+	for st in stmts:
+		if not (st is Dictionary):
+			continue
+		n += 1
+		for key in ["then", "else", "body"]:
+			var arr = st.get(key, [])
+			if arr is Array:
+				n += _count_mm_stmts(arr)
+	return n
+
+
+func _normalize_project(p: Dictionary) -> void:
+	if p.is_empty():
+		return
+	var scripts: Array = []
+	var raw: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
+	if raw is Array and not raw.is_empty():
+		for h in raw:
+			if not h is Dictionary:
+				continue
+			var ev := str(h.get("event", "skill"))
+			if not EVENT_KEYS.has(ev):
+				ev = "skill"
+			var blocks: Array = []
+			if h.get("blocks", []) is Array:
+				for b in h["blocks"]:
+					if b is Dictionary:
+						var nb := _normalize_stmt(b)
+						if not nb.is_empty():
+							blocks.append(nb)
+			var hat := {"id": str(h.get("id", "")), "event": ev, "blocks": blocks}
+			if hat["id"].is_empty():
+				hat["id"] = _next_mm_id("h")
+			_assign_mm_ids(hat)
+			scripts.append(hat)
+	if scripts.is_empty():
+		# v0.2/v0.1 旧格式迁移
+		var old_blocks: Array = p.get("blocks", []) if p.get("blocks", []) is Array else []
+		var stmts: Array = []
+		for b in old_blocks:
+			if b is Dictionary:
+				var nb3 := _normalize_stmt(b)
+				if not nb3.is_empty():
+					stmts.append(nb3)
+		var ev2 := str(p.get("event", "skill"))
+		if not EVENT_KEYS.has(ev2):
+			ev2 = "skill"
+		var hat2 := {"id": _next_mm_id("h"), "event": ev2, "blocks": stmts}
+		_assign_mm_ids(hat2)
+		scripts.append(hat2)
+	p["scripts"] = scripts
+
+
+func _find_hat(scripts: Array, hid: String) -> Dictionary:
+	for h in scripts:
+		if h is Dictionary and str(h.get("id", "")) == hid:
+			return h
+	return {}
+
+
+func _find_stmt_in_list(lst: Array, sid: String) -> Dictionary:
+	for st in lst:
+		if st is Dictionary and str(st.get("id", "")) == sid:
+			return st
+	return {}
+
+
+func _stack_list_for(scripts: Array, ref: Dictionary) -> Array:
+	var hat := _find_hat(scripts, str(ref.get("hat", "")))
+	if hat.is_empty():
+		return []
+	var lst: Array = hat.get("blocks", [])
+	var path: Array = ref.get("path", [])
+	var i := 0
+	while i + 1 < path.size():
+		var st := _find_stmt_in_list(lst, str(path[i]))
+		if st.is_empty():
+			return []
+		var branch := str(path[i + 1])
+		if not st.get(branch, []) is Array:
+			st[branch] = []
+		lst = st[branch]
+		i += 2
+	return lst
+
+
+func _get_stmt_by_ref(ref: Dictionary) -> Dictionary:
+	var scripts: Array = _project.get("scripts", [])
+	var lst := _stack_list_for(scripts, ref)
+	if lst.is_empty():
+		return {}
+	return _find_stmt_in_list(lst, str(ref.get("id", "")))
+
+
+func _remove_stmt_recursive(lst: Array, sid: String) -> Dictionary:
+	for i in range(lst.size()):
+		var st = lst[i]
+		if not (st is Dictionary):
+			continue
+		if str(st.get("id", "")) == sid:
+			lst.remove_at(i)
+			return st
+		for key in ["then", "else", "body"]:
+			var arr = st.get(key, [])
+			if arr is Array:
+				var r := _remove_stmt_recursive(arr, sid)
+				if not r.is_empty():
+					return r
+	return {}
+
+
+func _stack_ids_chain(ref: Dictionary) -> Array:
+	var out: Array = []
+	var path: Array = ref.get("path", [])
+	var i := 0
+	while i + 1 < path.size():
+		out.append(str(path[i]))
+		i += 2
+	return out
 
 
 func _cond_label(cond: String, c1: int) -> String:
@@ -724,26 +926,6 @@ func _cond_label(cond: String, c1: int) -> String:
 	if COND_NEEDS.has(cond):
 		t = t.replace("N", str(c1))
 	return t
-
-
-func _action_label(act: String, a1: int) -> String:
-	var idx := ACTION_KEYS.find(act)
-	if idx < 0:
-		return act
-	var t := str(ACTION_TEXT[idx])
-	if ACTION_NEEDS.has(act):
-		t = t.replace("N", str(a1))
-	return t
-
-
-func _block_summary(b: Dictionary) -> String:
-	var cond := str(b.get("cond", "always"))
-	var act := str(b.get("action", "set_score"))
-	var cl := _cond_label(cond, int(b.get("c1", 0)))
-	var al := _action_label(act, int(b.get("a1", 0)))
-	if cond == "always":
-		return "总是 → %s" % al
-	return "如果 %s，就 %s" % [cl, al]
 
 
 func _cond_expr(cond: String, c1: int) -> String:
@@ -767,104 +949,134 @@ func _cond_expr(cond: String, c1: int) -> String:
 		"st_ge": return "st_value * 100.0 >= %d" % c1
 		"ball_dist_lt": return "ball_dis < %d" % c1
 		"is_servicer": return "is_servicer"
+		"ball_not_service": return "not ball.is_service"
+		"ball_not_falled": return "not ball.is_falled"
 		"random": return "randf() * 100.0 < %d" % c1
 	return ""
 
 
-func _action_lines(act: String, a1: int) -> Array:
-	match act:
-		"set_score": return ["own.score = %d" % a1]
-		"add_score": return ["own.score = int(own.score) + %d" % a1]
-		"set_score_opp_plus": return ["own.score = int(other.score) + %d" % a1]
-		"set_opp_score": return ["other.score = %d" % a1]
-		"set_target": return ["if own.map != null:", "\town.map.singal_target_score = %d" % a1]
-		"move_left": return ["player.move_dir = -1"]
-		"move_right": return ["player.move_dir = 1"]
-		"move_stop": return ["player.move_dir = 0"]
-		"move_to": return ["move(%d)" % a1]
-		"move_under_ball": return ["move_under_ball(%d)" % a1]
-		"move_default": return ["move_default(%d)" % a1]
-		"move_defend": return ["move_defend()"]
-		"jump": return ["jump(player.jump_force)"]
-		"dash_left": return ["dash(Vector2(-1, 0))"]
-		"dash_right": return ["dash(Vector2(1, 0))"]
-		"dash_up": return ["up_dash()"]
-		"dash_down": return ["down_dash()"]
-		"dash_ball": return ["dash_ball()"]
-		"dash_target": return ["dash_target_ball()"]
-		"defend_on": return ["is_defend = true", "player.is_defend_change = true"]
-		"defend_off": return ["is_defend = false", "player.is_defend_change = true"]
-		"atk_soft": return ["player.atk_rpc(Player.AtkType.Normal)"]
-		"atk_heavy": return ["player.atk_rpc(Player.AtkType.Kill)"]
-		"pass": return ["dig(Player.DigType.PassBall)"]
-		"dig_atk": return ["dig(Player.DigType.Atk)"]
-		"dig_defend": return ["dig(Player.DigType.Defend)"]
-		"dig_drop": return ["dig(Player.DigType.DropBall)"]
-		"serve": return ["service()"]
-		"cancel_jump": return ["player.cancel_jump()"]
-		"skill_cd_clear": return ["player.skill_cd.stop()"]
-		"heal_st": return ["player.st_value = 1.0"]
-	return ["pass"]
+# ============================ 积木画布（Scratch 式拖拽/嵌套） ============================
+
+class DragChip extends Button:
+	var payload: Dictionary = {}
+	func _get_drag_data(_pos: Vector2) -> Variant:
+		return payload
+
+
+class DragHandle extends Label:
+	var payload: Dictionary = {}
+	func _get_drag_data(_pos: Vector2) -> Variant:
+		return payload
+
+
+class DropStack extends VBoxContainer:
+	var owner_ref: Node
+	var stack_ref: Dictionary = {}
+	func _can_drop_data(_pos: Vector2, data: Variant) -> bool:
+		return owner_ref != null and data is Dictionary and owner_ref._can_drop_stack(stack_ref, data)
+	func _drop_data(pos: Vector2, data: Variant) -> void:
+		if owner_ref != null and data is Dictionary:
+			owner_ref._drop_stack(stack_ref, pos, data, self)
+
+
+class CondSlot extends Button:
+	var owner_ref: Node
+	var cond_ref: Dictionary = {}
+	func _can_drop_data(_pos: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.get("kind", "") == "cond_new"
+	func _drop_data(_pos: Vector2, data: Variant) -> void:
+		if owner_ref != null and data is Dictionary:
+			owner_ref._set_cond(cond_ref, str(data.get("cond", "always")), int(data.get("c1", 0)))
+
+
+func _chip_style(b: Button, col: Color) -> void:
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(col.r * 0.45, col.g * 0.45, col.b * 0.45, 0.95) if state == "normal" else Color(col.r * 0.6, col.g * 0.6, col.b * 0.6, 0.98)
+		sb.border_color = Color(col.r, col.g, col.b, 0.75)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(7)
+		sb.content_margin_left = 7
+		sb.content_margin_right = 7
+		sb.content_margin_top = 3
+		sb.content_margin_bottom = 3
+		b.add_theme_stylebox_override(state, sb)
+	b.add_theme_color_override("font_color", Color(0.96, 0.97, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(0.88, 0.94, 1.0))
+	b.focus_mode = Control.FOCUS_NONE
+
+
+func _palette_chip(parent: Control, text: String, payload: Dictionary, col: Color, tip: String = "") -> DragChip:
+	var b := DragChip.new()
+	b.text = text
+	b.payload = payload
+	b.tooltip_text = tip if not tip.is_empty() else "拖到右侧画布；点一下加到当前事件末尾"
+	b.custom_minimum_size = Vector2(0, 28)
+	b.add_theme_font_size_override("font_size", 12)
+	_chip_style(b, col)
+	b.pressed.connect(_palette_click.bind(payload))
+	parent.add_child(b)
+	return b
 
 
 func _build_blocks(body: VBoxContainer) -> void:
-	_make_row_label(body, "技能积木 —— 选触发事件；从积木库添加积木；行内改条件/动作/数值；↑↓ 调顺序；× 删除")
-	var ev_row := HBoxContainer.new()
-	ev_row.add_theme_constant_override("separation", 8)
-	body.add_child(ev_row)
-	ev_row.add_child(_label("触发事件：", 15, Color(0.85, 0.9, 1.0)))
-	_event_opt = OptionButton.new()
-	_event_opt.focus_mode = Control.FOCUS_NONE
-	_event_opt.add_theme_font_size_override("font_size", 15)
-	for t in EVENT_TEXT:
-		_event_opt.add_item(t)
-	_event_opt.selected = max(0, EVENT_KEYS.find(str(_project.get("event", "skill"))))
-	_event_opt.item_selected.connect(_on_event_changed)
-	ev_row.add_child(_event_opt)
-	var esp := Control.new()
-	esp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ev_row.add_child(esp)
-	ev_row.add_child(_btn("积木库 / 可用代码说明", _show_blocks_help, 210, 34, 15))
-	var pal1 := HBoxContainer.new()
-	pal1.add_theme_constant_override("separation", 8)
-	body.add_child(pal1)
-	pal1.add_child(_label("条件：", 15, Color(0.85, 0.9, 1.0)))
-	_pal_cond = OptionButton.new()
-	_pal_cond.focus_mode = Control.FOCUS_NONE
-	_pal_cond.add_theme_font_size_override("font_size", 15)
-	for t in COND_TEXT:
-		_pal_cond.add_item(t)
-	_pal_cond.select(0)
-	pal1.add_child(_pal_cond)
-	pal1.add_child(_label("动作/效果：", 15, Color(0.85, 0.9, 1.0)))
-	_pal_action = OptionButton.new()
-	_pal_action.focus_mode = Control.FOCUS_NONE
-	_pal_action.add_theme_font_size_override("font_size", 15)
-	for t in ACTION_TEXT:
-		_pal_action.add_item(t)
-	_pal_action.select(0)
-	pal1.add_child(_pal_action)
-	pal1.add_child(_btn("＋ 添加积木", _add_from_palette, 120, 36, 15))
-	var pal2 := HBoxContainer.new()
-	pal2.add_theme_constant_override("separation", 8)
-	body.add_child(pal2)
-	pal2.add_child(_label("快捷：", 15, Color(0.85, 0.9, 1.0)))
-	pal2.add_child(_btn("＋ 仅闯关：己方=25", _add_block.bind({"cond": "stage", "c1": 0, "action": "set_score", "a1": 25}), 180, 34, 14))
-	pal2.add_child(_btn("＋ 对手≥23：己方=对手+2", _add_block.bind({"cond": "opp_score_ge", "c1": 23, "action": "set_score_opp_plus", "a1": 2}), 220, 34, 14))
-	pal2.add_child(_btn("＋ 张臂防守", _add_block.bind({"cond": "always", "c1": 0, "action": "defend_on", "a1": 0}), 140, 34, 14))
-	pal2.add_child(_btn("＋ 重扣", _add_block.bind({"cond": "always", "c1": 0, "action": "atk_heavy", "a1": 0}), 100, 34, 14))
-	_blocks = []
-	for b in _project.get("blocks", []):
-		if b is Dictionary:
-			_blocks.append({"cond": str(b.get("cond", "always")), "c1": int(b.get("c1", 0)), "action": str(b.get("action", "set_score")), "a1": int(b.get("a1", 0))})
-	_block_rows.clear()
-	_block_controls.clear()
-	if _blocks.is_empty():
-		body.add_child(_label("还没有积木：用上面的条件 + 动作选好后点「＋ 添加积木」，或点快捷按钮。", 14, Color(0.7, 0.75, 0.85), true))
-	for i in range(_blocks.size()):
-		body.add_child(_make_block_row(i))
+	_make_row_label(body, "积木画布（拖拽 / 嵌套）—— 左边积木库拖进画布；拖 ⠿ 移动；C 形块嘴巴里可再塞积木；点绿色条件块改条件；× 删除")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.custom_minimum_size = Vector2(0, 470)
+	body.add_child(row)
+	# 左：积木库
+	var pscroll := ScrollContainer.new()
+	pscroll.custom_minimum_size = Vector2(272, 460)
+	pscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row.add_child(pscroll)
+	var pv := VBoxContainer.new()
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv.add_theme_constant_override("separation", 4)
+	pscroll.add_child(pv)
+	pv.add_child(_label("积木库（拖到画布 / 点击添加）", 14, Color(1.0, 0.85, 0.45), true))
+	# 事件
+	pv.add_child(_label("▸ 事件帽子（点一下加事件）", 13, Color(1.0, 0.8, 0.5)))
+	for i in range(EVENT_KEYS.size()):
+		_palette_chip(pv, str(EVENT_TEXT[i]), {"kind": "hat_new", "event": EVENT_KEYS[i]}, Color(0.85, 0.6, 0.25), str(EVENT_HELP.get(EVENT_KEYS[i], "")))
+	# 控制
+	pv.add_child(_label("▸ 控制 / 流程", 13, Color(0.85, 0.65, 1.0)))
+	_palette_chip(pv, "如果 … 那么 … 否则", {"kind": "stmt_new", "stmt": {"type": "if", "cond": "always", "c1": 0, "then": [], "else": []}}, Color(0.55, 0.4, 0.85))
+	_palette_chip(pv, "重复 3 次", {"kind": "stmt_new", "stmt": {"type": "repeat", "times": 3, "body": []}}, Color(0.55, 0.4, 0.85))
+	_palette_chip(pv, "重复直到 <条件>", {"kind": "stmt_new", "stmt": {"type": "repeat_until", "cond": "always", "c1": 0, "body": []}}, Color(0.55, 0.4, 0.85))
+	_palette_chip(pv, "等待 1 秒", {"kind": "stmt_new", "stmt": {"type": "wait", "sec": 1}}, Color(0.55, 0.4, 0.85))
+	# 条件
+	pv.add_child(_label("▸ 条件（拖到 如果/直到 的绿色槽）", 13, Color(0.55, 0.95, 0.65)))
+	for i in range(COND_KEYS.size()):
+		var ck: String = COND_KEYS[i]
+		_palette_chip(pv, "◇ " + str(COND_TEXT[i]), {"kind": "cond_new", "cond": ck, "c1": int(COND_DEFAULT.get(ck, 0))}, Color(0.25, 0.65, 0.38), "拖到「如果」或「重复直到」的绿色条件槽里")
+	# 效果
+	for cat in EFFECT_CAT_ORDER:
+		pv.add_child(_label("▸ " + str(cat), 13, Color(0.55, 0.8, 1.0)))
+		for key in EFFECT_ORDER:
+			if str(EFFECT_SPEC[key].get("cat", "")) != str(cat):
+				continue
+			var spec: Dictionary = EFFECT_SPEC[key]
+			var st := {"type": "effect", "action": key, "a1": int(spec.get("a1", 0)), "a2": int(spec.get("a2", 0)), "opt": ""}
+			if spec.has("opt"):
+				st["opt"] = str(spec["opt"][0])
+			_palette_chip(pv, str(spec["text"]), {"kind": "stmt_new", "stmt": st}, _effect_color(key), "效果：%s（%s）" % [str(spec["text"]), str(cat)])
+	# 右：画布
+	var wscroll := ScrollContainer.new()
+	wscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	wscroll.custom_minimum_size = Vector2(0, 460)
+	row.add_child(wscroll)
+	_mm_blocks_scroll = wscroll
+	var canvas := VBoxContainer.new()
+	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	canvas.add_theme_constant_override("separation", 8)
+	wscroll.add_child(canvas)
+	_mm_canvas = canvas
+	# 高级脚本
 	var adv_row := HBoxContainer.new()
-	adv_row.add_theme_constant_override("separation", 10)
 	body.add_child(adv_row)
 	_advanced_check = CheckBox.new()
 	_advanced_check.text = "启用高级脚本（直接改生成的 GDScript；勾上后忽略上面的积木）"
@@ -874,205 +1086,530 @@ func _build_blocks(body: VBoxContainer) -> void:
 	_advanced_check.toggled.connect(_on_advanced_toggled)
 	adv_row.add_child(_advanced_check)
 	_script_edit = TextEdit.new()
-	_script_edit.custom_minimum_size = Vector2(0, 220)
-	_script_edit.add_theme_font_size_override("font_size", 14)
+	_script_edit.custom_minimum_size = Vector2(0, 200)
+	_script_edit.add_theme_font_size_override("font_size", 13)
 	_script_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	var shown_script := str(_project.get("script", ""))
+	var shown := str(_project.get("script", ""))
 	if not bool(_project.get("advanced", false)):
-		shown_script = _generate_action_script(_project)
-	_script_edit.text = shown_script
+		shown = _generate_action_script(_project)
+	_script_edit.text = shown
 	if not bool(_project.get("advanced", false)):
 		_script_edit.editable = false
 	body.add_child(_script_edit)
+	_populate_canvas()
 
 
-func _make_block_row(i: int) -> Control:
-	var b: Dictionary = _blocks[i]
-	var row := PanelContainer.new()
+func _effect_color(key: String) -> Color:
+	var cat := str(EFFECT_SPEC.get(key, {}).get("cat", ""))
+	match cat:
+		"规则": return Color(0.75, 0.45, 0.35)
+		"攻击 Buff": return Color(0.9, 0.35, 0.35)
+		"球": return Color(0.25, 0.65, 0.85)
+		"位移": return Color(0.3, 0.7, 0.5)
+		"表现": return Color(0.45, 0.6, 0.9)
+		"自身": return Color(0.45, 0.75, 0.45)
+		"特殊": return Color(0.9, 0.75, 0.25)
+		"AI 触发": return Color(0.65, 0.45, 0.9)
+	return Color(0.3, 0.45, 0.7)
+
+
+func _populate_canvas() -> void:
+	if _mm_canvas == null or not is_instance_valid(_mm_canvas):
+		return
+	var scripts: Array = _project.get("scripts", [])
+	if scripts.is_empty():
+		scripts.append({"id": _next_mm_id("h"), "event": "skill", "blocks": []})
+		_project["scripts"] = scripts
+	# 当前事件/栈失效则修正
+	var active_hat := _find_hat(scripts, str(_mm_active_hat))
+	if active_hat.is_empty():
+		active_hat = scripts[0]
+		_mm_active_hat = str(active_hat.get("id", ""))
+		_mm_active_stack = {"hat": _mm_active_hat, "path": []}
+	if not (_mm_active_stack is Dictionary) or _mm_active_stack.is_empty():
+		_mm_active_stack = {"hat": _mm_active_hat, "path": []}
+	_clear(_mm_canvas)
+	_mm_canvas.add_child(_label("画布 —— 当前点击添加：%s%s。把左侧积木拖到任意积木栈；拖 ⠿ 移动/嵌套；点绿色条件块改条件。" % [str(EVENT_TEXT[max(0, EVENT_KEYS.find(str(active_hat.get("event", "skill"))))]), ("（嵌套内）" if (_mm_active_stack.get("path", []) as Array).size() > 0 else "")], 13, Color(0.75, 0.82, 0.92), true))
+	for h in scripts:
+		if h is Dictionary:
+			_mm_canvas.add_child(_build_hat(h))
+
+
+func _build_hat(hat: Dictionary, _hi: int = 0) -> Control:
+	var hid := str(hat.get("id", ""))
+	var block := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.16, 0.26, 0.95)
-	sb.border_color = Color(0.35, 0.6, 0.9, 0.55)
+	sb.bg_color = Color(0.22, 0.17, 0.08, 0.97)
+	sb.border_color = Color(0.95, 0.72, 0.3, 0.8)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(9)
-	row.add_theme_stylebox_override("panel", sb)
+	sb.set_corner_radius_all(10)
+	block.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
-	row.add_child(v)
+	v.add_theme_constant_override("separation", 5)
+	block.add_child(v)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	v.add_child(h)
-	h.add_child(_label("%d" % (i + 1), 14, Color(0.6, 0.75, 0.9)))
-	var cond := OptionButton.new()
-	cond.focus_mode = Control.FOCUS_NONE
-	cond.add_theme_font_size_override("font_size", 14)
-	for t in COND_TEXT:
-		cond.add_item(t)
-	cond.selected = max(0, COND_KEYS.find(str(b.get("cond", "always"))))
-	h.add_child(cond)
-	var c1 := _line(str(int(b.get("c1", 0))), "条件值")
-	c1.custom_minimum_size = Vector2(64, 32)
-	c1.add_theme_font_size_override("font_size", 14)
-	c1.editable = COND_NEEDS.has(str(b.get("cond", "always")))
-	h.add_child(c1)
-	h.add_child(_label("→", 16, Color(0.7, 0.8, 0.95)))
-	var act := OptionButton.new()
-	act.focus_mode = Control.FOCUS_NONE
-	act.add_theme_font_size_override("font_size", 14)
-	for t in ACTION_TEXT:
-		act.add_item(t)
-	act.selected = max(0, ACTION_KEYS.find(str(b.get("action", "set_score"))))
-	h.add_child(act)
-	var a1 := _line(str(int(b.get("a1", 0))), "数值")
-	a1.custom_minimum_size = Vector2(60, 32)
-	a1.add_theme_font_size_override("font_size", 14)
-	a1.editable = ACTION_NEEDS.has(str(b.get("action", "set_score")))
-	h.add_child(a1)
-	h.add_child(_btn("↑", _move_block.bind(i, -1), 32, 32, 13))
-	h.add_child(_btn("↓", _move_block.bind(i, 1), 32, 32, 13))
-	h.add_child(_btn("×", _remove_block.bind(i), 32, 32, 13))
-	var summary := _label(_block_summary(b), 13, Color(0.68, 0.82, 0.96), true)
-	v.add_child(summary)
-	_block_rows.append(row)
-	_block_controls.append({"cond": cond, "c1": c1, "act": act, "a1": a1, "summary": summary})
-	cond.item_selected.connect(_on_block_cond_changed.bind(i))
-	c1.text_changed.connect(_on_block_c1_changed.bind(i))
-	act.item_selected.connect(_on_block_action_changed.bind(i))
-	a1.text_changed.connect(_on_block_a1_changed.bind(i))
-	return row
+	h.add_child(_label("事件", 13, Color(1, 0.9, 0.65)))
+	var opt := OptionButton.new()
+	opt.focus_mode = Control.FOCUS_NONE
+	opt.add_theme_font_size_override("font_size", 14)
+	for t in EVENT_TEXT:
+		opt.add_item(t)
+	opt.selected = max(0, EVENT_KEYS.find(str(hat.get("event", "skill"))))
+	opt.item_selected.connect(_on_hat_event_changed.bind(hid))
+	h.add_child(opt)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sp)
+	h.add_child(_btn("当前事件", _set_active_hat.bind(hid), 86, 30, 13))
+	var scripts: Array = _project.get("scripts", [])
+	if scripts.size() > 1:
+		h.add_child(_btn("删事件", _delete_hat.bind(hid), 60, 30, 13))
+	var root_ref := {"hat": hid, "path": []}
+	var ds := DropStack.new()
+	ds.owner_ref = self
+	ds.stack_ref = root_ref
+	ds.add_theme_constant_override("separation", 4)
+	var stmts: Array = hat.get("blocks", [])
+	for st in stmts:
+		if st is Dictionary:
+			ds.add_child(_build_stmt(st, root_ref))
+	if stmts.is_empty():
+		ds.add_child(_drop_hint())
+	v.add_child(ds)
+	return block
 
 
-func _update_block_summary(i: int) -> void:
-	if i < 0 or i >= _block_controls.size():
+func _drop_hint() -> Label:
+	var l := _label("把积木拖到这里（或点左侧积木添加）", 12, Color(0.55, 0.62, 0.72))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _c_body(stack_ref: Dictionary, stmts: Array, hint_text: String = "拖积木到这里（可嵌套）") -> Control:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 22)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ds := DropStack.new()
+	ds.owner_ref = self
+	ds.stack_ref = stack_ref
+	ds.add_theme_constant_override("separation", 4)
+	for st in stmts:
+		if st is Dictionary:
+			ds.add_child(_build_stmt(st, stack_ref))
+	if stmts.is_empty():
+		var l := _label(hint_text, 12, Color(0.55, 0.62, 0.72))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ds.add_child(l)
+	m.add_child(ds)
+	return m
+
+
+func _drag_handle(payload: Dictionary) -> DragHandle:
+	var h := DragHandle.new()
+	h.text = "⠿"
+	h.payload = payload
+	h.mouse_filter = Control.MOUSE_FILTER_STOP
+	h.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	h.tooltip_text = "拖我移动（可拖进 C 形块里）"
+	h.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	h.add_theme_font_size_override("font_size", 16)
+	h.custom_minimum_size = Vector2(20, 28)
+	h.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return h
+
+
+func _del_btn(ref: Dictionary) -> Button:
+	var b := _btn("×", _delete_stmt.bind(ref), 30, 28, 14)
+	b.tooltip_text = "删除这块积木"
+	return b
+
+
+func _build_cond_slot(ref: Dictionary, st: Dictionary) -> CondSlot:
+	var cs := CondSlot.new()
+	cs.owner_ref = self
+	cs.cond_ref = ref
+	cs.text = _cond_label(str(st.get("cond", "always")), int(st.get("c1", 0))) + " ▾"
+	cs.tooltip_text = "点我改条件；也可把左侧绿色条件块拖到这里"
+	cs.custom_minimum_size = Vector2(130, 30)
+	cs.add_theme_font_size_override("font_size", 13)
+	_chip_style(cs, Color(0.25, 0.72, 0.42))
+	cs.pressed.connect(_open_cond_picker.bind(ref))
+	return cs
+
+
+func _num_edit(value: int, ref: Dictionary, field: String, w: float = 78.0) -> LineEdit:
+	var le := _line(str(value), "")
+	le.custom_minimum_size = Vector2(w, 30)
+	le.add_theme_font_size_override("font_size", 13)
+	le.text_changed.connect(_on_stmt_num_changed.bind(ref, field))
+	return le
+
+
+func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
+	var ref := {"hat": str(stack_ref.get("hat", "")), "path": stack_ref.get("path", []).duplicate(), "id": str(st.get("id", ""))}
+	var t := str(st.get("type", "effect"))
+	var col := Color(0.3, 0.5, 0.75)
+	if t == "if" or t == "repeat" or t == "repeat_until" or t == "wait":
+		col = Color(0.55, 0.42, 0.82)
+	elif t == "effect":
+		col = _effect_color(str(st.get("action", "")))
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.24, 0.97)
+	sb.border_color = Color(col.r, col.g, col.b, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	panel.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	v.add_child(h)
+	h.add_child(_drag_handle({"kind": "stmt_move", "id": ref["id"]}))
+	match t:
+		"if":
+			h.add_child(_label("如果", 14, Color(0.92, 0.96, 1.0)))
+			h.add_child(_build_cond_slot(ref, st))
+			h.add_child(_label("那么", 14, Color(0.92, 0.96, 1.0)))
+			var sp := Control.new()
+			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(sp)
+			h.add_child(_del_btn(ref))
+			v.add_child(_c_body({"hat": ref["hat"], "path": ref["path"] + [ref["id"], "then"]}, st.get("then", [])))
+			var el := _label("否则", 13, Color(0.85, 0.8, 0.95))
+			el.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(el)
+			v.add_child(_c_body({"hat": ref["hat"], "path": ref["path"] + [ref["id"], "else"]}, st.get("else", []), "拖积木到这里（否则）"))
+		"repeat":
+			h.add_child(_label("重复", 14, Color(0.92, 0.96, 1.0)))
+			h.add_child(_num_edit(int(st.get("times", 3)), ref, "times", 58.0))
+			h.add_child(_label("次", 14, Color(0.92, 0.96, 1.0)))
+			var sp2 := Control.new()
+			sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(sp2)
+			h.add_child(_del_btn(ref))
+			v.add_child(_c_body({"hat": ref["hat"], "path": ref["path"] + [ref["id"], "body"]}, st.get("body", [])))
+		"repeat_until":
+			h.add_child(_label("重复直到", 14, Color(0.92, 0.96, 1.0)))
+			h.add_child(_build_cond_slot(ref, st))
+			var sp3 := Control.new()
+			sp3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(sp3)
+			h.add_child(_del_btn(ref))
+			v.add_child(_c_body({"hat": ref["hat"], "path": ref["path"] + [ref["id"], "body"]}, st.get("body", [])))
+		"wait":
+			h.add_child(_label("等待", 14, Color(0.92, 0.96, 1.0)))
+			h.add_child(_num_edit(int(st.get("sec", 1)), ref, "sec", 58.0))
+			h.add_child(_label("秒", 14, Color(0.92, 0.96, 1.0)))
+			var sp4 := Control.new()
+			sp4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(sp4)
+			h.add_child(_del_btn(ref))
+		_:
+			var act := str(st.get("action", "set_score"))
+			var spec: Dictionary = EFFECT_SPEC.get(act, {"text": act})
+			h.add_child(_label(str(spec.get("text", act)), 14, Color(0.95, 0.97, 1.0)))
+			if spec.has("a1"):
+				h.add_child(_label(str(spec.get("a1_label", "值")), 12, Color(0.8, 0.86, 0.95)))
+				h.add_child(_num_edit(int(st.get("a1", spec.get("a1", 0))), ref, "a1", 74.0))
+			if spec.has("a2"):
+				h.add_child(_label(str(spec.get("a2_label", "值2")), 12, Color(0.8, 0.86, 0.95)))
+				h.add_child(_num_edit(int(st.get("a2", spec.get("a2", 0))), ref, "a2", 64.0))
+			if spec.has("opt"):
+				var opt := OptionButton.new()
+				opt.focus_mode = Control.FOCUS_NONE
+				opt.add_theme_font_size_override("font_size", 13)
+				var opts: Array = spec["opt"]
+				for o in opts:
+					opt.add_item(str(o))
+				opt.selected = max(0, opts.find(str(st.get("opt", opts[0]))))
+				opt.item_selected.connect(_on_effect_opt_changed.bind(ref, opts))
+				h.add_child(opt)
+			var sp5 := Control.new()
+			sp5.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(sp5)
+			h.add_child(_del_btn(ref))
+	return panel
+
+
+func _palette_click(payload: Dictionary) -> void:
+	var kind := str(payload.get("kind", ""))
+	var scripts: Array = _project.get("scripts", [])
+	if scripts.is_empty():
 		return
-	var c: Dictionary = _block_controls[i]
-	if is_instance_valid(c.get("summary")):
-		c["summary"].text = _block_summary(_blocks[i])
-
-
-func _on_block_cond_changed(sel: int, i: int) -> void:
-	if i < 0 or i >= _blocks.size():
+	if kind == "hat_new":
+		var ev := str(payload.get("event", "skill"))
+		for h in scripts:
+			if str(h.get("event", "")) == ev:
+				_mm_active_hat = str(h.get("id", ""))
+				_mm_active_stack = {"hat": _mm_active_hat, "path": []}
+				_refresh_workspace()
+				_set_status("这个事件已经有帽子了：点它可设当前事件", Color(0.8, 0.9, 1.0))
+				return
+		var nh := {"id": _next_mm_id("h"), "event": ev, "blocks": []}
+		scripts.append(nh)
+		_mm_active_hat = str(nh["id"])
+		_mm_active_stack = {"hat": _mm_active_hat, "path": []}
+		_refresh_workspace()
+		_save_project()
+		_set_status("已加事件帽子：" + str(EVENT_TEXT[max(0, EVENT_KEYS.find(ev))]))
 		return
-	var cond: String = COND_KEYS[clampi(sel, 0, COND_KEYS.size() - 1)]
-	_blocks[i]["cond"] = cond
-	var c: Dictionary = _block_controls[i]
-	if is_instance_valid(c.get("c1")):
-		c["c1"].editable = COND_NEEDS.has(cond)
-		if COND_NEEDS.has(cond) and not str(c["c1"].text).strip_edges().is_valid_int():
-			c["c1"].text = str(int(COND_DEFAULT.get(cond, 0)))
-			_blocks[i]["c1"] = int(COND_DEFAULT.get(cond, 0))
-	_update_block_summary(i)
-
-
-func _on_block_action_changed(sel: int, i: int) -> void:
-	if i < 0 or i >= _blocks.size():
+	if kind == "cond_new":
+		_set_status("条件块要拖到「如果 / 重复直到」的绿色槽里；点槽也能改", Color(0.8, 0.9, 1.0))
 		return
-	var act: String = ACTION_KEYS[clampi(sel, 0, ACTION_KEYS.size() - 1)]
-	_blocks[i]["action"] = act
-	var c: Dictionary = _block_controls[i]
-	if is_instance_valid(c.get("a1")):
-		c["a1"].editable = ACTION_NEEDS.has(act)
-		if ACTION_NEEDS.has(act) and not str(c["a1"].text).strip_edges().is_valid_int():
-			c["a1"].text = str(int(ACTION_DEFAULT.get(act, 0)))
-			_blocks[i]["a1"] = int(ACTION_DEFAULT.get(act, 0))
-	_update_block_summary(i)
-
-
-func _on_block_c1_changed(_t: String, i: int) -> void:
-	if i < 0 or i >= _blocks.size() or i >= _block_controls.size():
+	if kind == "stmt_new":
+		var target: Dictionary = _mm_active_stack.duplicate(true)
+		if _stack_list_for(scripts, target).is_empty() and not _find_hat(scripts, str(target.get("hat", ""))).is_empty():
+			target = {"hat": str(target.get("hat", "")), "path": []}
+		var st: Dictionary = payload.get("stmt", {}).duplicate(true)
+		_assign_mm_ids(st)
+		_stack_list_for(scripts, target).append(st)
+		_mm_active_stack = target
+		_refresh_workspace()
+		_save_project()
 		return
-	var c: Dictionary = _block_controls[i]
-	if is_instance_valid(c.get("c1")):
-		var s := str(c["c1"].text).strip_edges()
-		if s.is_valid_int():
-			_blocks[i]["c1"] = int(s)
-	_update_block_summary(i)
 
 
-func _on_block_a1_changed(_t: String, i: int) -> void:
-	if i < 0 or i >= _blocks.size() or i >= _block_controls.size():
+func _can_drop_stack(stack_ref: Dictionary, data: Dictionary) -> bool:
+	var kind := str(data.get("kind", ""))
+	if kind == "stmt_new":
+		return true
+	if kind == "stmt_move":
+		var sid := str(data.get("id", ""))
+		if sid.is_empty():
+			return false
+		if _stack_ids_chain(stack_ref).has(sid):
+			return false
+		return true
+	return false
+
+
+func _drop_stack(stack_ref: Dictionary, at_pos: Vector2, data: Dictionary, stack_control: Control) -> void:
+	var scripts: Array = _project.get("scripts", [])
+	var kind := str(data.get("kind", ""))
+	var target_list := _stack_list_for(scripts, stack_ref)
+	if target_list.is_empty() and _find_hat(scripts, str(stack_ref.get("hat", ""))).is_empty():
 		return
-	var c: Dictionary = _block_controls[i]
-	if is_instance_valid(c.get("a1")):
-		var s := str(c["a1"].text).strip_edges()
-		if s.is_valid_int():
-			_blocks[i]["a1"] = int(s)
-	_update_block_summary(i)
-
-
-func _read_blocks_from_rows() -> Array:
-	var out: Array = []
-	for i in range(_block_controls.size()):
-		var c: Dictionary = _block_controls[i]
-		if not is_instance_valid(c.get("cond")):
-			continue
-		var cond_i: int = clampi(c["cond"].selected, 0, COND_KEYS.size() - 1)
-		var act_i: int = clampi(c["act"].selected, 0, ACTION_KEYS.size() - 1)
-		var cond_key: String = COND_KEYS[cond_i]
-		var act_key: String = ACTION_KEYS[act_i]
-		var cval := 0
-		var aval := 0
-		if is_instance_valid(c.get("c1")):
-			var s := str(c["c1"].text).strip_edges()
-			cval = int(s) if s.is_valid_int() else int(COND_DEFAULT.get(cond_key, 0))
-		if is_instance_valid(c.get("a1")):
-			var s2 := str(c["a1"].text).strip_edges()
-			aval = int(s2) if s2.is_valid_int() else int(ACTION_DEFAULT.get(act_key, 0))
-		out.append({"cond": cond_key, "c1": cval, "action": act_key, "a1": aval})
-	return out
-
-
-func _stash_blocks() -> void:
-	if _block_controls.is_empty():
+	var idx := target_list.size()
+	if stack_control != null and is_instance_valid(stack_control):
+		var rows: Array = []
+		for c in stack_control.get_children():
+			if c is Control and not (c is Label):
+				rows.append(c)
+		for i in range(rows.size()):
+			var c: Control = rows[i]
+			if at_pos.y < c.position.y + c.size.y * 0.5:
+				idx = i
+				break
+	var stmt: Dictionary = {}
+	if kind == "stmt_new":
+		stmt = data.get("stmt", {}).duplicate(true)
+		_assign_mm_ids(stmt)
+	elif kind == "stmt_move":
+		var sid := str(data.get("id", ""))
+		if _stack_ids_chain(stack_ref).has(sid):
+			return
+		for hh in scripts:
+			if not (hh is Dictionary):
+				continue
+			var rr := _remove_stmt_recursive(hh.get("blocks", []), sid)
+			if not rr.is_empty():
+				stmt = rr
+				break
+		if stmt.is_empty():
+			return
+	else:
 		return
-	_blocks = _read_blocks_from_rows()
-
-
-func _add_block(b: Dictionary) -> void:
-	_collect_editor()
-	_blocks.append(b.duplicate())
-	_rebuild_editor_blocks()
-
-
-func _add_from_palette() -> void:
-	_collect_editor()
-	if _pal_cond == null or _pal_action == null or not is_instance_valid(_pal_cond) or not is_instance_valid(_pal_action):
-		return
-	var cond: String = COND_KEYS[clampi(_pal_cond.selected, 0, COND_KEYS.size() - 1)]
-	var act: String = ACTION_KEYS[clampi(_pal_action.selected, 0, ACTION_KEYS.size() - 1)]
-	_blocks.append({"cond": cond, "c1": int(COND_DEFAULT.get(cond, 0)), "action": act, "a1": int(ACTION_DEFAULT.get(act, 0))})
-	_rebuild_editor_blocks()
-
-
-func _remove_block(i: int) -> void:
-	_collect_editor()
-	if i >= 0 and i < _blocks.size():
-		_blocks.remove_at(i)
-	_rebuild_editor_blocks()
-
-
-func _move_block(i: int, dir: int) -> void:
-	_collect_editor()
-	var j := i + dir
-	if i < 0 or j < 0 or i >= _blocks.size() or j >= _blocks.size():
-		return
-	var tmp = _blocks[i]
-	_blocks[i] = _blocks[j]
-	_blocks[j] = tmp
-	_rebuild_editor_blocks()
-
-
-func _on_event_changed(sel: int) -> void:
-	_collect_editor()
-	_project["event"] = EVENT_KEYS[clampi(sel, 0, EVENT_KEYS.size() - 1)]
-	if not bool(_project.get("advanced", false)):
-		_project["script"] = _generate_action_script(_project)
+	target_list = _stack_list_for(scripts, stack_ref)
+	idx = clampi(idx, 0, target_list.size())
+	target_list.insert(idx, stmt)
+	_mm_active_stack = stack_ref.duplicate(true)
+	_mm_active_hat = str(stack_ref.get("hat", _mm_active_hat))
+	_refresh_workspace()
 	_save_project()
-	_show_editor()
-	_set_status("触发事件已改为：" + str(EVENT_TEXT[clampi(sel, 0, EVENT_TEXT.size() - 1)]))
+
+
+func _set_active_hat(hid: String) -> void:
+	_mm_active_hat = hid
+	_mm_active_stack = {"hat": hid, "path": []}
+	_refresh_workspace()
+
+
+func _on_hat_event_changed(sel: int, hid: String) -> void:
+	var scripts: Array = _project.get("scripts", [])
+	var ev: String = EVENT_KEYS[clampi(sel, 0, EVENT_KEYS.size() - 1)]
+	for h in scripts:
+		if str(h.get("event", "")) == ev and str(h.get("id", "")) != hid:
+			_set_status("事件重复：已有另一个「%s」帽子，改回原事件" % str(EVENT_TEXT[sel]), Color(1, 0.7, 0.5))
+			_refresh_workspace()
+			return
+	var hat := _find_hat(scripts, hid)
+	if not hat.is_empty():
+		hat["event"] = ev
+		_save_project()
+		_refresh_workspace()
+
+
+func _delete_hat(hid: String) -> void:
+	var scripts: Array = _project.get("scripts", [])
+	if scripts.size() <= 1:
+		return
+	for i in range(scripts.size()):
+		if str(scripts[i].get("id", "")) == hid:
+			scripts.remove_at(i)
+			break
+	if _mm_active_hat == hid:
+		_mm_active_hat = str(scripts[0].get("id", ""))
+		_mm_active_stack = {"hat": _mm_active_hat, "path": []}
+	_save_project()
+	_refresh_workspace()
+
+
+func _delete_stmt(ref: Dictionary) -> void:
+	var scripts: Array = _project.get("scripts", [])
+	_remove_stmt_recursive(scripts, str(ref.get("id", "")))
+	_save_project()
+	_refresh_workspace()
+
+
+func _on_stmt_num_changed(txt: String, ref: Dictionary, field: String) -> void:
+	var st := _get_stmt_by_ref(ref)
+	if st.is_empty():
+		return
+	var s := txt.strip_edges()
+	if s.is_valid_int():
+		st[field] = int(s)
+
+
+func _on_effect_opt_changed(sel: int, ref: Dictionary, opts: Array) -> void:
+	var st := _get_stmt_by_ref(ref)
+	if st.is_empty():
+		return
+	if sel >= 0 and sel < opts.size():
+		st["opt"] = str(opts[sel])
+
+
+func _set_cond(ref: Dictionary, cond: String, c1: int) -> void:
+	var st := _get_stmt_by_ref(ref)
+	if st.is_empty():
+		return
+	st["cond"] = cond if COND_KEYS.has(cond) else "always"
+	st["c1"] = c1
+	_save_project()
+	_refresh_workspace()
+
+
+func _open_cond_picker(ref: Dictionary) -> void:
+	var st := _get_stmt_by_ref(ref)
+	if st.is_empty():
+		return
+	_ensure_modal()
+	_modal_kind = "cond"
+	var v := _modal_content()
+	v.add_child(_label("选条件（绿色积木）", 22))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var opt := OptionButton.new()
+	opt.focus_mode = Control.FOCUS_NONE
+	opt.add_theme_font_size_override("font_size", 16)
+	for t in COND_TEXT:
+		opt.add_item(t)
+	opt.selected = max(0, COND_KEYS.find(str(st.get("cond", "always"))))
+	row.add_child(opt)
+	var c1 := _line(str(int(st.get("c1", 0))), "N")
+	c1.custom_minimum_size = Vector2(90, 36)
+	row.add_child(c1)
+	var cur_cond: String = str(st.get("cond", "always"))
+	c1.editable = COND_NEEDS.has(cur_cond)
+	opt.item_selected.connect(func(sel: int) -> void:
+		var ck: String = COND_KEYS[clampi(sel, 0, COND_KEYS.size() - 1)]
+		c1.editable = COND_NEEDS.has(ck)
+		c1.text = str(int(COND_DEFAULT.get(ck, 0)))
+	)
+	row.add_child(_label("← 条件填 N 的才需要填右边", 13, Color(0.7, 0.78, 0.9)))
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 8)
+	v.add_child(btns)
+	btns.add_child(_btn("确定", func() -> void:
+		var ck2: String = COND_KEYS[clampi(opt.selected, 0, COND_KEYS.size() - 1)]
+		var s := c1.text.strip_edges()
+		var cv := int(s) if s.is_valid_int() else int(COND_DEFAULT.get(ck2, 0))
+		_close_modal()
+		_set_cond(ref, ck2, cv)
+	, 90, 40))
+	btns.add_child(_btn("取消", _close_modal, 90, 40))
+
+
+func _refresh_workspace() -> void:
+	if _mm_canvas == null or not is_instance_valid(_mm_canvas):
+		return
+	var sv := _mm_blocks_scroll.scroll_vertical if _mm_blocks_scroll != null and is_instance_valid(_mm_blocks_scroll) else 0
+	_populate_canvas()
+	if is_instance_valid(_script_edit) and not bool(_project.get("advanced", false)):
+		_script_edit.text = _generate_action_script(_project)
+	_restore_ws_scroll(sv)
+
+
+func _restore_ws_scroll(sv: int) -> void:
+	await get_tree().process_frame
+	if _mm_blocks_scroll != null and is_instance_valid(_mm_blocks_scroll):
+		_mm_blocks_scroll.scroll_vertical = sv
+
+
+func _show_blocks_help() -> void:
+	_ensure_modal()
+	_modal_kind = "blocks"
+	var v := _modal_content()
+	v.add_child(_label("积木库 / 可用代码说明", 23))
+	var lines: Array[String] = []
+	lines.append("【玩法】左边积木库 → 拖到右边画布（点一下 = 加到当前事件末尾）；拖 ⠿ 移动；C 形块（如果/重复/直到）的嘴巴里能再塞积木；× 删除；绿色条件块拖动/点击可换条件。")
+	lines.append("")
+	lines.append("【事件帽子（每个事件一个函数）】")
+	for i in range(EVENT_KEYS.size()):
+		lines.append("• %s —— %s" % [str(EVENT_TEXT[i]), str(EVENT_HELP.get(EVENT_KEYS[i], ""))])
+	lines.append("")
+	lines.append("【控制】如果…那么…否则（if/else）；重复 N 次（for）；重复直到 条件（while + 保护上限）；等待 N 秒（await）。")
+	lines.append("")
+	lines.append("【条件（绿色块，拖到槽里）】")
+	for i in range(COND_KEYS.size()):
+		lines.append("• %s" % str(COND_TEXT[i]))
+	lines.append("")
+	lines.append("【技能效果 / 动作（对应游戏原生机制，不是普通按键）】")
+	for key in EFFECT_ORDER:
+		var sp: Dictionary = EFFECT_SPEC[key]
+		lines.append("• [%s] %s" % [str(sp.get("cat", "")), str(sp.get("text", key))])
+	lines.append("")
+	lines.append("【对应原版 / 参考 mod】")
+	lines.append("• 冰冻 / 冲击波 / 狂暴 Buff：重写 player_atk_add_force，IceBuff/ShockwaveBuff/ViolenceBuff.new(ball, player.color[, final_spike_force])，对应原版 冰/冲击波/狂暴、参考 Dio 的冰冻思路。")
+	lines.append("• 拉球/钩爪：ball.atker=player + ball.add_force(方向, 力度, 时间) + LineEffect，对应原版 钩爪/追击。")
+	lines.append("• 拉自己向球：循环 player.add_force 朝球 + 等待，对应原版 追击/缠绕者的拉球思路。")
+	lines.append("• 定向发射：ball.force_arr.clear() + ball.velocity=direction*speed + 临时清 G/resistance，对应原版 射手。")
+	lines.append("• 冲刺到落点 / 冲向球：dash_target_ball()/dash_ball()，对应原版 自由人/钩爪。")
+	lines.append("• 时间停止：冻结其他球员与球 N 秒（重设位置/速度、disabled、暂停球物理），对应参考 Dio 的时停；本实现为简化冻结，不是 Dio 原脚本。")
+	lines.append("• 技能冷却 / 音效 / 连线 / 规则分数：对应原版冷却条、SoundManager、LineEffect、Getter 直接过关。")
+	lines.append("")
+	lines.append("【还没做成积木的】造墙（建造者）、吃球（吃豆人）、链/缠绕 Buff（缠绕者依赖的 ChainBuff/ChainEffect 本体没有，你的 zip 也没带）；这些先用高级脚本或等下一批。")
+	lines.append("• 高级脚本里可用：player、own、other、ball、LevelManager、own.score、other.score、own.map.singal_target_score、player.move_dir、atk_rpc、dig_rpc、player.add_force 等。")
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 330)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var lbl := _label("\n".join(lines), 13, Color(0.9, 0.93, 1.0), true)
+	lbl.custom_minimum_size = Vector2(690, 0)
+	sc.add_child(lbl)
+	v.add_child(sc)
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var sp2 := Control.new()
+	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp2)
+	row.add_child(_btn("知道了", _close_modal, 100, 38))
 
 
 func _on_advanced_toggled(on: bool) -> void:
-	_stash_blocks()
 	_project["advanced"] = on
 	if on:
 		if str(_script_edit.text).strip_edges().is_empty() or str(_project.get("script", "")).strip_edges().is_empty():
@@ -1083,52 +1620,104 @@ func _on_advanced_toggled(on: bool) -> void:
 		_script_edit.text = _generate_action_script(_project)
 
 
-func _rebuild_editor_blocks() -> void:
-	# 重建整个编辑器（简单可靠；滚动回到顶部）
-	_project["blocks"] = _blocks.duplicate(true)
-	if not bool(_project.get("advanced", false)):
-		_project["script"] = _generate_action_script(_project)
+# ============================ 模板 ============================
+
+func _template_defs() -> Array:
+	var out: Array = []
+	out.append({"id": "empty", "name": "空球员", "desc": "什么都不带，自己搭积木", "mod_id": "MyPlayer", "cost": 1, "color": "#ffffff", "outline": "#000000", "scripts": [{"event": "skill", "blocks": []}]})
+	out.append({"id": "getter", "name": "Getter：直接过关（规则/作弊）", "desc": "仅闯关：己方分数=25；对手≥23 时己方=对手+2；cost=-1", "mod_id": "Getter", "cost": -1, "color": "#ffd15c", "outline": "#5a3300", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "stage", "c1": 0, "then": [{"type": "effect", "action": "set_score", "a1": 25}], "else": []}, {"type": "if", "cond": "opp_score_ge", "c1": 23, "then": [{"type": "effect", "action": "set_score_opp_plus", "a1": 2}], "else": []}]}]})
+	out.append({"id": "attack_buff", "name": "攻击 Buff：冰 / 冲击波 / 狂暴", "desc": "扣球出球时给球附加 Buff（模板默认冰；可把积木换成冲击波/狂暴）", "mod_id": "MyBuff", "cost": 4, "color": "#aee8ff", "outline": "#1b4b5e", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_ice", "a1": 0}]}]})
+	out.append({"id": "claw", "name": "钩爪 / 拉球", "desc": "按 Skill：非发球时播放钩爪音效、连线、把球拉向自己", "mod_id": "MyClaw", "cost": 5, "color": "#ffb37a", "outline": "#4a2a10", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "claw"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_ball", "a1": 1000000, "a2": 1}], "else": []}]}]})
+	out.append({"id": "hunter", "name": "追击：拉自己向球", "desc": "按 Skill：非发球时连线、循环把自己拉向球", "mod_id": "MyHunter", "cost": 5, "color": "#c9b3ff", "outline": "#33234f", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "hunter"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_self", "a1": 4000000, "a2": 80}], "else": []}]}]})
+	out.append({"id": "shooter", "name": "射手：定向发射", "desc": "按 Skill：非发球且球未落地时按音效并高速定向射出", "mod_id": "MyShooter", "cost": 6, "color": "#ffd98a", "outline": "#4a3510", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "if", "cond": "ball_not_falled", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "shooter"}, {"type": "effect", "action": "shoot", "a1": 10000}], "else": []}], "else": []}]}]})
+	out.append({"id": "freeman", "name": "自由人：冲落点", "desc": "按 Skill：直接冲向球的落点", "mod_id": "MyFreeMan", "cost": 2, "color": "#9fe6c1", "outline": "#1c3f33", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "dash_target"}]}]})
+	out.append({"id": "timestop", "name": "时停（Dio 类·简化冻结）", "desc": "按 Skill：冻结其他球员与球 5 秒（简化版时停；非 Dio 原脚本），带冷却设置可选", "mod_id": "MyTimeStop", "cost": 10, "color": "#fff2a8", "outline": "#4a4210", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "sound", "opt": "ice"}, {"type": "effect", "action": "time_stop", "a1": 5}]}]})
+	return out
+
+
+func _new_from_template(tid: String) -> void:
+	var def: Dictionary = {}
+	for d in _template_defs():
+		if str(d.get("id", "")) == tid:
+			def = d
+			break
+	if def.is_empty():
+		def = _template_defs()[0]
+	var pid := str(def.get("mod_id", "MyPlayer"))
+	if DirAccess.dir_exists_absolute(PROJECTS.path_join(pid)):
+		var n := 2
+		while DirAccess.dir_exists_absolute(PROJECTS.path_join(str(pid) + str(n))):
+			n += 1
+		pid = str(pid) + str(n)
+	var scripts: Array = []
+	for h in def.get("scripts", []):
+		var nh := {"id": _next_mm_id("h"), "event": str(h.get("event", "skill")), "blocks": []}
+		for b in h.get("blocks", []):
+			if b is Dictionary:
+				var nb := _normalize_stmt(b)
+				if not nb.is_empty():
+					nh["blocks"].append(nb)
+		_assign_mm_ids(nh)
+		scripts.append(nh)
+	var p := {
+		"type": "player", "mod_id": pid, "display_name": pid,
+		"author": "CPY", "version": "1.0.0", "description": str(def.get("desc", "用 BetterModMaker 做的球员")),
+		"cover": "", "advanced": false, "uploaded_repo": "", "installed": false, "exported": false,
+		"event": "skill", "blocks": [],
+		"scripts": scripts,
+		"script": "",
+	}
+	for k in PLAYER_DEFAULTS.keys():
+		p[k] = PLAYER_DEFAULTS[k]
+	p["cost"] = int(def.get("cost", 1))
+	p["color"] = str(def.get("color", "#ffffff"))
+	p["outline_color"] = str(def.get("outline", "#000000"))
+	p["script"] = _generate_action_script(p)
+	_project = p
+	_project_dir = pid
+	DirAccess.make_dir_recursive_absolute(PROJECTS.path_join(pid))
+	_save_project()
+	_mm_active_hat = str(scripts[0].get("id", ""))
+	_mm_active_stack = {"hat": _mm_active_hat, "path": []}
 	_show_editor()
-	_set_status("积木已更新（记得保存）")
 
 
-func _show_blocks_help() -> void:
+func _show_template_modal() -> void:
 	_ensure_modal()
-	_modal_kind = "blocks"
+	_modal_kind = "templates"
 	var v := _modal_content()
-	v.add_child(_label("积木库 / 可用代码说明", 24))
-	var lines: Array[String] = []
-	lines.append("【触发事件】")
-	lines.append("• 当按下技能键（Skill）：按 Skill 键时执行下面的积木（默认）。")
-	lines.append("• 当每帧（AI/自动时每帧）：每帧执行，会叠加在原生 AI 之后；慎用扣球/发球/传球（每帧连发）。")
-	lines.append("")
-	lines.append("【条件（每块积木先判断，再决定执不执行动作）】")
-	for i in range(COND_KEYS.size()):
-		lines.append("• %s" % str(COND_TEXT[i]))
-	lines.append("")
-	lines.append("【动作 / 效果】")
-	for i in range(ACTION_KEYS.size()):
-		lines.append("• %s" % str(ACTION_TEXT[i]))
-	lines.append("")
-	lines.append("【说明】")
-	lines.append("• 条件填 N 的才需要填“条件值”；动作填 N 的才需要填“数值”。")
-	lines.append("• 分数/目标分是直接改游戏原生分数，会触发原生过关判定；己方分数设为 25 就是最直接的过关。")
-	lines.append("• 移动/冲刺/扣球/传球/接球/发球/张臂都调用游戏原生动作；张臂防守、发球等是否生效取决于当前球权/位置。")
-	lines.append("• 高级脚本里可用：player、own、other、ball、LevelManager、own.score、other.score、own.map.singal_target_score、player.move_dir、atk_rpc、dig_rpc 等。")
-	lines.append("• 想写积木没覆盖的逻辑，勾“启用高级脚本”直接写 GDScript（仍要过安全校验）。")
+	v.add_child(_label("从模板新建球员", 24))
+	v.add_child(_label("选一个真实角色 / 机制当起点；建好后可以继续拖积木、改参数或用高级脚本。", 14, Color(0.8, 0.87, 0.96), true))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 320)
+	sc.custom_minimum_size = Vector2(0, 330)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var lbl := _label("\n".join(lines), 14, Color(0.9, 0.93, 1.0), true)
-	lbl.custom_minimum_size = Vector2(690, 0)
-	sc.add_child(lbl)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	sc.add_child(list)
+	for d in _template_defs():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		list.add_child(row)
+		var b := _btn("新建", _template_pick.bind(str(d.get("id", ""))), 70, 36, 14)
+		row.add_child(b)
+		var vv := VBoxContainer.new()
+		vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(vv)
+		vv.add_child(_label(str(d.get("name", "")), 15, Color(1, 0.92, 0.7)))
+		vv.add_child(_label(str(d.get("desc", "")), 12, Color(0.75, 0.82, 0.92), true))
 	v.add_child(sc)
-	var row := HBoxContainer.new()
-	v.add_child(row)
+	var row2 := HBoxContainer.new()
+	v.add_child(row2)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(sp)
-	row.add_child(_btn("知道了", _close_modal, 100, 38))
+	row2.add_child(sp)
+	row2.add_child(_btn("关闭", _close_modal, 90, 36))
+
+
+func _template_pick(tid: String) -> void:
+	_close_modal()
+	_new_from_template(tid)
 
 
 func _on_save_pressed() -> void:
@@ -1155,12 +1744,6 @@ func _collect_editor() -> void:
 			if _fields.has(k) and is_instance_valid(_fields[k]):
 				var s := str(_fields[k].text).strip_edges()
 				_project[k] = float(s) if s.is_valid_float() else 0.0
-		_stash_blocks()
-		_project["blocks"] = _blocks.duplicate(true)
-		if is_instance_valid(_event_opt):
-			_project["event"] = EVENT_KEYS[clampi(_event_opt.selected, 0, EVENT_KEYS.size() - 1)]
-		else:
-			_project["event"] = str(_project.get("event", "skill"))
 		if is_instance_valid(_advanced_check):
 			_project["advanced"] = _advanced_check.button_pressed
 		if is_instance_valid(_script_edit):
@@ -1245,51 +1828,237 @@ func _on_export_pressed() -> void:
 
 # ============================ 生成内容 ============================
 
-func _generate_action_script(p: Dictionary) -> String:
-	var blocks: Array = p.get("blocks", []) if p.get("blocks", []) is Array else []
-	var event := str(p.get("event", "skill"))
-	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）"]
-	if event == "frame":
-		lines.append("## 当每帧（AI/自动时每帧）触发；叠加在原生 AI 之后。")
-		lines.append("")
-		lines.append("func _process(delta: float) -> void:")
-		lines.append("\tsuper(delta)")
-		lines.append("\tif not ai_enabled or player == null or player.team == null:")
-		lines.append("\t\treturn")
-		lines.append("\tvar own: Team = player.team")
-		lines.append("\tvar other: Team = own.other_team")
-		lines.append("\tif other == null:")
-		lines.append("\t\treturn")
-	else:
-		lines.append("## 当按下技能键（Skill）触发；只操作自己的队伍。")
-		lines.append("")
-		lines.append("func skill() -> bool:")
-		lines.append("\tif not super():")
-		lines.append("\t\treturn false")
-		lines.append("\tif player == null or player.team == null:")
-		lines.append("\t\treturn false")
-		lines.append("\tvar own: Team = player.team")
-		lines.append("\tvar other: Team = own.other_team")
-		lines.append("\tif other == null:")
-		lines.append("\t\treturn false")
-	for b in blocks:
-		if not (b is Dictionary):
+func _mm_effect_lines(act: String, a1: int, a2: int, opt: String, helpers: Dictionary) -> Array:
+	match act:
+		"set_score": return ["own.score = %d" % a1]
+		"set_score_opp_plus": return ["own.score = int(other.score) + %d" % a1]
+		"set_target": return ["if own.map != null:", "\town.map.singal_target_score = %d" % a1]
+		"buff_ice": return ["IceBuff.new(ball, player.color)"]
+		"buff_shockwave": return ["ShockwaveBuff.new(ball, player.color)"]
+		"buff_violence": return ["ViolenceBuff.new(ball, player.color, player.final_spike_force)"]
+		"pull_ball": return ["ball.atker = player", "ball.add_force(ball.global_position.direction_to(player.global_position), float(%d), float(%d))" % [a1, a2]]
+		"pull_self":
+			helpers["pull_self"] = true
+			return ["await _mm_pull_self(float(%d), float(%d))" % [a1, a2]]
+		"shoot":
+			helpers["shoot"] = true
+			return ["await _mm_shoot(float(%d))" % a1]
+		"dash_target": return ["dash_target_ball()"]
+		"dash_ball": return ["dash_ball()"]
+		"line": return ["LineEffect.new(player, ball, 1.0, player.color)"]
+		"sound":
+			var snd := opt
+			for ch in snd:
+				if not ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".contains(ch)):
+					snd = "hunter"
+					break
+			return ["SoundManager.%s.play()" % snd]
+		"cooldown": return ["player.skill_cd.wait_time = float(%d)" % a1, "player.skill_cd.start()"]
+		"time_stop":
+			helpers["time_stop"] = true
+			return ["await _mm_time_stop(float(%d))" % a1]
+		"call_skill": return ["await skill()"]
+	return ["pass"]
+
+
+func _emit_mm_statements(stmts: Array, depth: int, helpers: Dictionary, counter: Array) -> Array:
+	var lines: Array = []
+	var ind := ""
+	for i in range(depth):
+		ind += "\t"
+	if not (stmts is Array):
+		return lines
+	for st in stmts:
+		if not (st is Dictionary):
 			continue
-		var cond := str(b.get("cond", "always"))
-		var c1 := int(b.get("c1", 0))
-		var act := str(b.get("action", "set_score"))
-		var a1 := int(b.get("a1", 0))
-		var expr := _cond_expr(cond, c1)
-		var act_lines := _action_lines(act, a1)
-		if expr.is_empty():
-			for al in act_lines:
-				lines.append("\t" + str(al))
-		else:
-			lines.append("\tif %s:" % expr)
-			for al in act_lines:
-				lines.append("\t\t" + str(al))
-	if event != "frame":
+		var t := str(st.get("type", "effect"))
+		match t:
+			"if":
+				var expr := _cond_expr(str(st.get("cond", "always")), int(st.get("c1", 0)))
+				if expr.is_empty():
+					expr = "true"
+				lines.append(ind + "if %s:" % expr)
+				var then_lines := _emit_mm_statements(st.get("then", []), depth + 1, helpers, counter)
+				if then_lines.is_empty():
+					lines.append(ind + "\tpass")
+				else:
+					lines.append_array(then_lines)
+				var else_lines := _emit_mm_statements(st.get("else", []), depth + 1, helpers, counter)
+				if not else_lines.is_empty():
+					lines.append(ind + "else:")
+					lines.append_array(else_lines)
+			"repeat":
+				counter[0] += 1
+				var iv := "_mm_i%d" % counter[0]
+				lines.append(ind + "for %s in range(%d):" % [iv, max(1, int(st.get("times", 3)))])
+				var body_lines := _emit_mm_statements(st.get("body", []), depth + 1, helpers, counter)
+				if body_lines.is_empty():
+					lines.append(ind + "\tpass")
+				else:
+					lines.append_array(body_lines)
+			"repeat_until":
+				counter[0] += 1
+				var gv := "_mm_g%d" % counter[0]
+				var expr2 := _cond_expr(str(st.get("cond", "always")), int(st.get("c1", 0)))
+				if expr2.is_empty():
+					expr2 = "true"
+				lines.append(ind + "var %s := 0" % gv)
+				lines.append(ind + "while not (%s) and %s < 10000:" % [expr2, gv])
+				lines.append(ind + "\t%s += 1" % gv)
+				var body2 := _emit_mm_statements(st.get("body", []), depth + 1, helpers, counter)
+				if body2.is_empty():
+					lines.append(ind + "\tpass")
+				else:
+					lines.append_array(body2)
+			"wait":
+				var sec := int(st.get("sec", 1))
+				if sec <= 0:
+					lines.append(ind + "await get_tree().process_frame")
+				else:
+					lines.append(ind + "await get_tree().create_timer(float(%d)).timeout" % sec)
+			_:
+				var act := str(st.get("action", "set_score"))
+				if not EFFECT_SPEC.has(act):
+					continue
+				var spec: Dictionary = EFFECT_SPEC[act]
+				var alines := _mm_effect_lines(act, int(st.get("a1", spec.get("a1", 0))), int(st.get("a2", spec.get("a2", 0))), str(st.get("opt", "")), helpers)
+				for al in alines:
+					lines.append(ind + str(al))
+	return lines
+
+
+func _mm_event_func(event: String, blocks: Array, helpers: Dictionary) -> Array:
+	var counter := [0]
+	var lines: Array = []
+	match event:
+		"frame":
+			lines.append("func _process(delta: float) -> void:")
+			lines.append("\tsuper(delta)")
+			lines.append("\tif not ai_enabled or player == null or player.team == null:")
+			lines.append("\t\treturn")
+		"atk":
+			lines.append("func player_atk_add_force(type: Player.AtkType, force: BaseForce) -> void:")
+			lines.append("\tsuper(type, force)")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+		"first_dig":
+			lines.append("func first_dig() -> void:")
+			lines.append("\tsuper()")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+		"service":
+			lines.append("func service() -> void:")
+			lines.append("\tsuper()")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+		_:
+			lines.append("func skill() -> bool:")
+			lines.append("\tif not super():")
+			lines.append("\t\treturn false")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn false")
+	lines.append("\tvar own: Team = player.team")
+	lines.append("\tvar other: Team = own.other_team")
+	if event == "skill":
+		lines.append("\tif other == null:")
+		lines.append("\t\treturn false")
+	else:
+		lines.append("\tif other == null:")
+		lines.append("\t\treturn")
+	var body := _emit_mm_statements(blocks, 1, helpers, counter)
+	if body.is_empty():
+		lines.append("\tpass")
+	else:
+		lines.append_array(body)
+	if event == "skill":
 		lines.append("\treturn true")
+	lines.append("")
+	return lines
+
+
+func _generate_action_script(p: Dictionary) -> String:
+	var scripts: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
+	var helpers := {"pull_self": false, "shoot": false, "time_stop": false}
+	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）", "## 多事件积木脚本；由「积木画布」生成。"]
+	var seen_events := {}
+	for h in scripts:
+		if not (h is Dictionary):
+			continue
+		var ev := str(h.get("event", "skill"))
+		if not EVENT_KEYS.has(ev) or seen_events.has(ev):
+			continue
+		seen_events[ev] = true
+		lines.append("")
+		var fn := _mm_event_func(ev, h.get("blocks", []) if h.get("blocks", []) is Array else [], helpers)
+		for l in fn:
+			lines.append(str(l))
+	if helpers.get("pull_self", false):
+		lines.append_array([
+			"func _mm_pull_self(force: float, stop_dist: float) -> void:",
+			"\tvar elapsed := 0.0",
+			"\twhile is_ball_in_team and is_instance_valid(ball) and ball_dis > stop_dist and elapsed < 3.0:",
+			"\t\tplayer.move_dir = 0",
+			"\t\tis_defend = false",
+			"\t\tplayer.add_force(player.global_position.direction_to(ball.global_position), force, 0.1)",
+			"\t\tawait get_tree().create_timer(0.1).timeout",
+			"\t\telapsed += 0.1",
+			"\tplayer.velocity = Vector2.ZERO",
+			"",
+		])
+	if helpers.get("shoot", false):
+		lines.append_array([
+			"func _mm_shoot(speed: float) -> void:",
+			"\tvar dir := Vector2(team_dir, -0.15).normalized()",
+			"\tball.force_arr.clear()",
+			"\tball.velocity = dir * speed",
+			"\tvar pg = ball.G",
+			"\tvar pr = ball.resistance",
+			"\tball.G = 0",
+			"\tball.resistance = 0",
+			"\tawait get_tree().create_timer(0.1).timeout",
+			"\tif is_instance_valid(ball):",
+			"\t\tball.G = pg",
+			"\t\tball.resistance = pr",
+			"",
+		])
+	if helpers.get("time_stop", false):
+		lines.append_array([
+			"func _mm_time_stop(duration: float) -> void:",
+			"\tvar frozen: Array = []",
+			"\tfor t in Game.teams.values():",
+			"\t\tif t == null or not is_instance_valid(t):",
+			"\t\t\tcontinue",
+			"\t\tfor p in t.players:",
+			"\t\t\tif p != player and is_instance_valid(p):",
+			"\t\t\t\tfrozen.append({\"p\": p, \"pos\": p.global_position, \"vel\": p.velocity, \"dis\": p.disabled})",
+			"\t\t\t\tp.disabled = true",
+			"\t\t\t\tp.velocity = Vector2.ZERO",
+			"\tvar bpos: Vector2 = ball.global_position",
+			"\tvar bvel: Vector2 = ball.velocity",
+			"\tvar bphys: bool = ball.is_physics_processing()",
+			"\tball.set_physics_process(false)",
+			"\tball.velocity = Vector2.ZERO",
+			"\tvar elapsed := 0.0",
+			"\twhile elapsed < duration:",
+			"\t\tawait get_tree().process_frame",
+			"\t\telapsed += get_process_delta_time()",
+			"\t\tfor d in frozen:",
+			"\t\t\tif is_instance_valid(d.p):",
+			"\t\t\t\td.p.global_position = d.pos",
+			"\t\t\t\td.p.velocity = Vector2.ZERO",
+			"\t\t\t\td.p.disabled = true",
+			"\t\tif is_instance_valid(ball):",
+			"\t\t\tball.global_position = bpos",
+			"\t\t\tball.velocity = Vector2.ZERO",
+			"\tfor d in frozen:",
+			"\t\tif is_instance_valid(d.p):",
+			"\t\t\td.p.disabled = d.dis",
+			"\t\t\td.p.velocity = d.vel",
+			"\tif is_instance_valid(ball):",
+			"\t\tball.set_physics_process(bphys)",
+			"\t\tball.velocity = bvel",
+			"",
+		])
 	lines.append("")
 	return "\n".join(lines)
 
@@ -1448,16 +2217,20 @@ func _validate_project(p: Dictionary) -> Array:
 	for k in ["color", "outline_color"]:
 		if not _is_hex_color(str(p.get(k, ""))):
 			errs.append("%s 不是 #RRGGBB 颜色：%s" % [STAT_LABELS.get(k, k), str(p.get(k, ""))])
-	if _blocks.is_empty() and not bool(p.get("advanced", false)):
-		errs.append("技能积木是空的：至少加一块，或勾高级脚本自己写")
 	var script := str(p.get("script", ""))
 	if bool(p.get("advanced", false)):
 		if script.strip_edges().is_empty():
 			errs.append("高级脚本是空的")
 	else:
+		var has_stmt := false
+		for h in p.get("scripts", []):
+			if h is Dictionary and _count_mm_stmts(h.get("blocks", [])) > 0:
+				has_stmt = true
+		if not has_stmt:
+			errs.append("画布里还没有积木：至少拖一块积木（或点左侧积木添加），或勾高级脚本")
 		script = _generate_action_script(p)
-	if script.find("func skill") == -1 and script.find("func _process") == -1:
-		errs.append("动作脚本里没有 func skill() 或 func _process(delta)")
+	if script.find("func ") == -1:
+		errs.append("动作脚本里没有函数（事件帽子/高级脚本为空）")
 	errs.append_array(_scan_text(script, "Player/Actions/%s.gd" % id).get("errors", []))
 	# 生成文件能建出来
 	var files := _build_files(p)
