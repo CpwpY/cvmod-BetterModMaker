@@ -75,15 +75,17 @@ const EFFECT_SPEC := {
 	"pull_ball": {"cat": "球", "text": "拉球 / 钩爪", "a1": 1000000, "a1_label": "力度", "a2": 1, "a2_label": "时间(秒)"},
 	"pull_self": {"cat": "球", "text": "拉自己向球（追击）", "a1": 4000000, "a1_label": "力度", "a2": 80, "a2_label": "停距"},
 	"shoot": {"cat": "球", "text": "定向发射（射手）", "a1": 10000, "a1_label": "速度"},
+	"eat_ball": {"cat": "球", "text": "吃球 / 吸球（吃豆人）", "a1": 2, "a1_label": "秒"},
 	"dash_target": {"cat": "位移", "text": "冲刺到落点（自由人）"},
 	"dash_ball": {"cat": "位移", "text": "冲向球"},
 	"line": {"cat": "表现", "text": "连线特效（LineEffect）"},
 	"sound": {"cat": "表现", "text": "播放音效", "opt": ["hunter", "claw", "eater", "builder", "ice", "shooter", "shootered"], "opt_label": "音效"},
 	"cooldown": {"cat": "自身", "text": "技能冷却设为", "a1": 5, "a1_label": "秒"},
 	"time_stop": {"cat": "特殊", "text": "时间停止", "a1": 5, "a1_label": "秒"},
+	"build_wall": {"cat": "特殊", "text": "造墙（建造者·网前竖墙）", "a1": 3, "a1_label": "持续秒"},
 	"call_skill": {"cat": "AI 触发", "text": "自动释放技能（skill）"},
 }
-const EFFECT_ORDER := ["set_score", "set_score_opp_plus", "set_target", "buff_ice", "buff_shockwave", "buff_violence", "pull_ball", "pull_self", "shoot", "dash_target", "dash_ball", "line", "sound", "cooldown", "time_stop", "call_skill"]
+const EFFECT_ORDER := ["set_score", "set_score_opp_plus", "set_target", "buff_ice", "buff_shockwave", "buff_violence", "pull_ball", "pull_self", "shoot", "eat_ball", "dash_target", "dash_ball", "line", "sound", "cooldown", "time_stop", "build_wall", "call_skill"]
 const EFFECT_CAT_ORDER := ["规则", "攻击 Buff", "球", "位移", "表现", "自身", "特殊", "AI 触发"]
 
 var _booted := false
@@ -536,11 +538,11 @@ func _new_empty_player() -> void:
 
 
 func _new_getter_player() -> void:
-	_new_from_template("getter")
+	_new_from_template("rule")
 
 
 func _new_player(_id: String, getter: bool) -> void:
-	_new_from_template("getter" if getter else "empty")
+	_new_from_template("rule" if getter else "empty")
 
 
 func _save_project() -> void:
@@ -1583,16 +1585,18 @@ func _show_blocks_help() -> void:
 		var sp: Dictionary = EFFECT_SPEC[key]
 		lines.append("• [%s] %s" % [str(sp.get("cat", "")), str(sp.get("text", key))])
 	lines.append("")
-	lines.append("【对应原版 / 参考 mod】")
-	lines.append("• 冰冻 / 冲击波 / 狂暴 Buff：重写 player_atk_add_force，IceBuff/ShockwaveBuff/ViolenceBuff.new(ball, player.color[, final_spike_force])，对应原版 冰/冲击波/狂暴、参考 Dio 的冰冻思路。")
+	lines.append("【对应原版机制】")
+	lines.append("• 冰冻 / 冲击波 / 狂暴 Buff：重写 player_atk_add_force，IceBuff/ShockwaveBuff/ViolenceBuff.new(ball, player.color[, final_spike_force])，对应原版 冰/冲击波/狂暴。")
 	lines.append("• 拉球/钩爪：ball.atker=player + ball.add_force(方向, 力度, 时间) + LineEffect，对应原版 钩爪/追击。")
-	lines.append("• 拉自己向球：循环 player.add_force 朝球 + 等待，对应原版 追击/缠绕者的拉球思路。")
+	lines.append("• 拉自己向球：循环 player.add_force 朝球 + 等待，对应原版 追击。")
 	lines.append("• 定向发射：ball.force_arr.clear() + ball.velocity=direction*speed + 临时清 G/resistance，对应原版 射手。")
 	lines.append("• 冲刺到落点 / 冲向球：dash_target_ball()/dash_ball()，对应原版 自由人/钩爪。")
-	lines.append("• 时间停止：冻结其他球员与球 N 秒（重设位置/速度、disabled、暂停球物理），对应参考 Dio 的时停；本实现为简化冻结，不是 Dio 原脚本。")
-	lines.append("• 技能冷却 / 音效 / 连线 / 规则分数：对应原版冷却条、SoundManager、LineEffect、Getter 直接过关。")
+	lines.append("• 吃球/吸球：球减速并被吸向自己（简化），对应原版 吃豆人。")
+	lines.append("• 造墙：网前生成竖墙（静态碰撞体+光柱），对应原版 建造者（独立简化实现）。")
+	lines.append("• 时间停止：冻结其他球员与球 N 秒的通用效果（简化冻结），目前不作为模板，也不绑定任何玩家模组。")
+	lines.append("• 技能冷却 / 音效 / 连线 / 规则示例：对应原版冷却条、SoundManager、LineEffect；规则示例不是原版角色。")
 	lines.append("")
-	lines.append("【还没做成积木的】造墙（建造者）、吃球（吃豆人）、链/缠绕 Buff（缠绕者依赖的 ChainBuff/ChainEffect 本体没有，你的 zip 也没带）；这些先用高级脚本或等下一批。")
+	lines.append("【模板来源】模板只来自游戏原版非标准角色（建造者/钩爪/吃豆人/自由人/追击/冰/冲击波/狂暴/射手）+ 空球员 + 规则示例；不使用玩家自制 mod 当模板。")
 	lines.append("• 高级脚本里可用：player、own、other、ball、LevelManager、own.score、other.score、own.map.singal_target_score、player.move_dir、atk_rpc、dig_rpc、player.add_force 等。")
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 330)
@@ -1625,13 +1629,16 @@ func _on_advanced_toggled(on: bool) -> void:
 func _template_defs() -> Array:
 	var out: Array = []
 	out.append({"id": "empty", "name": "空球员", "desc": "什么都不带，自己搭积木", "mod_id": "MyPlayer", "cost": 1, "color": "#ffffff", "outline": "#000000", "scripts": [{"event": "skill", "blocks": []}]})
-	out.append({"id": "getter", "name": "Getter：直接过关（规则/作弊）", "desc": "仅闯关：己方分数=25；对手≥23 时己方=对手+2；cost=-1", "mod_id": "Getter", "cost": -1, "color": "#ffd15c", "outline": "#5a3300", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "stage", "c1": 0, "then": [{"type": "effect", "action": "set_score", "a1": 25}], "else": []}, {"type": "if", "cond": "opp_score_ge", "c1": 23, "then": [{"type": "effect", "action": "set_score_opp_plus", "a1": 2}], "else": []}]}]})
-	out.append({"id": "attack_buff", "name": "攻击 Buff：冰 / 冲击波 / 狂暴", "desc": "扣球出球时给球附加 Buff（模板默认冰；可把积木换成冲击波/狂暴）", "mod_id": "MyBuff", "cost": 4, "color": "#aee8ff", "outline": "#1b4b5e", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_ice", "a1": 0}]}]})
-	out.append({"id": "claw", "name": "钩爪 / 拉球", "desc": "按 Skill：非发球时播放钩爪音效、连线、把球拉向自己", "mod_id": "MyClaw", "cost": 5, "color": "#ffb37a", "outline": "#4a2a10", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "claw"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_ball", "a1": 1000000, "a2": 1}], "else": []}]}]})
-	out.append({"id": "hunter", "name": "追击：拉自己向球", "desc": "按 Skill：非发球时连线、循环把自己拉向球", "mod_id": "MyHunter", "cost": 5, "color": "#c9b3ff", "outline": "#33234f", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "hunter"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_self", "a1": 4000000, "a2": 80}], "else": []}]}]})
-	out.append({"id": "shooter", "name": "射手：定向发射", "desc": "按 Skill：非发球且球未落地时按音效并高速定向射出", "mod_id": "MyShooter", "cost": 6, "color": "#ffd98a", "outline": "#4a3510", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "if", "cond": "ball_not_falled", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "shooter"}, {"type": "effect", "action": "shoot", "a1": 10000}], "else": []}], "else": []}]}]})
-	out.append({"id": "freeman", "name": "自由人：冲落点", "desc": "按 Skill：直接冲向球的落点", "mod_id": "MyFreeMan", "cost": 2, "color": "#9fe6c1", "outline": "#1c3f33", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "dash_target"}]}]})
-	out.append({"id": "timestop", "name": "时停（Dio 类·简化冻结）", "desc": "按 Skill：冻结其他球员与球 5 秒（简化版时停；非 Dio 原脚本），带冷却设置可选", "mod_id": "MyTimeStop", "cost": 10, "color": "#fff2a8", "outline": "#4a4210", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "sound", "opt": "ice"}, {"type": "effect", "action": "time_stop", "a1": 5}]}]})
+	out.append({"id": "rule", "name": "规则示例：直接过关（非原版角色）", "desc": "规则/作弊示例：仅闯关己方分数=25；对手≥23 时己方=对手+2；cost=-1", "mod_id": "RuleExample", "cost": -1, "color": "#ffd15c", "outline": "#5a3300", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "stage", "c1": 0, "then": [{"type": "effect", "action": "set_score", "a1": 25}], "else": []}, {"type": "if", "cond": "opp_score_ge", "c1": 23, "then": [{"type": "effect", "action": "set_score_opp_plus", "a1": 2}], "else": []}]}]})
+	out.append({"id": "builder", "name": "建造者：造墙", "desc": "按 Skill：网前生成竖墙（静态碰撞体+光柱），持续 3 秒；对应原版 建造者（独立简化实现）", "mod_id": "MyBuilder", "cost": 5, "color": "#ffbe82", "outline": "#4a2a10", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "sound", "opt": "builder"}, {"type": "effect", "action": "build_wall", "a1": 3}]}]})
+	out.append({"id": "claw", "name": "钩爪：拉球", "desc": "按 Skill：非发球时播放钩爪音效、连线、把球拉向自己；对应原版 钩爪", "mod_id": "MyClaw", "cost": 5, "color": "#ffb37a", "outline": "#4a2a10", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "claw"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_ball", "a1": 1000000, "a2": 1}], "else": []}]}]})
+	out.append({"id": "eater", "name": "吃豆人：吃球/吸球", "desc": "按 Skill：球不是发球且离我 <250 时，吃住/吸住球 2 秒（球减速并被吸向自己）；对应原版 吃豆人（简化）", "mod_id": "MyEater", "cost": 4, "color": "#ffd166", "outline": "#4a3510", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "if", "cond": "ball_dist_lt", "c1": 250, "then": [{"type": "effect", "action": "sound", "opt": "eater"}, {"type": "effect", "action": "eat_ball", "a1": 2}], "else": []}], "else": []}]}]})
+	out.append({"id": "freeman", "name": "自由人：冲落点", "desc": "按 Skill：直接冲向球的落点；对应原版 自由人", "mod_id": "MyFreeMan", "cost": 2, "color": "#9fe6c1", "outline": "#1c3f33", "scripts": [{"event": "skill", "blocks": [{"type": "effect", "action": "dash_target"}]}]})
+	out.append({"id": "hunter", "name": "追击：拉自己向球", "desc": "按 Skill：非发球时连线、循环把自己拉向球；对应原版 追击", "mod_id": "MyHunter", "cost": 5, "color": "#c9b3ff", "outline": "#33234f", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "hunter"}, {"type": "effect", "action": "line"}, {"type": "effect", "action": "pull_self", "a1": 4000000, "a2": 80}], "else": []}]}]})
+	out.append({"id": "ice", "name": "冰：攻击附加冰冻", "desc": "当我的扣球出球时给球附加 IceBuff（冰冻）；对应原版 冰", "mod_id": "MyIce", "cost": 4, "color": "#aee8ff", "outline": "#1b4b5e", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_ice", "a1": 0}]}]})
+	out.append({"id": "shockwave", "name": "冲击波：攻击附加冲击波", "desc": "当我的扣球出球时给球附加 ShockwaveBuff；对应原版 冲击波", "mod_id": "MyShockwave", "cost": 5, "color": "#b7c4ff", "outline": "#252c5a", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_shockwave", "a1": 0}]}]})
+	out.append({"id": "violence", "name": "狂暴：攻击附加狂暴", "desc": "当我的扣球出球时给球附加 ViolenceBuff（按最终扣球力）；对应原版 狂暴", "mod_id": "MyViolence", "cost": 4, "color": "#ff9f8f", "outline": "#5a1f1a", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_violence", "a1": 0}]}]})
+	out.append({"id": "shooter", "name": "射手：定向发射", "desc": "按 Skill：非发球且球未落地时按音效并高速定向射出（朝对方半场）；对应原版 射手（简化瞄准）", "mod_id": "MyShooter", "cost": 6, "color": "#ffd98a", "outline": "#4a3510", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "if", "cond": "ball_not_falled", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "shooter"}, {"type": "effect", "action": "shoot", "a1": 10000}], "else": []}], "else": []}]}]})
 	return out
 
 
@@ -1843,6 +1850,9 @@ func _mm_effect_lines(act: String, a1: int, a2: int, opt: String, helpers: Dicti
 		"shoot":
 			helpers["shoot"] = true
 			return ["await _mm_shoot(float(%d))" % a1]
+		"eat_ball":
+			helpers["eat_ball"] = true
+			return ["await _mm_eat_ball(float(%d))" % a1]
 		"dash_target": return ["dash_target_ball()"]
 		"dash_ball": return ["dash_ball()"]
 		"line": return ["LineEffect.new(player, ball, 1.0, player.color)"]
@@ -1857,6 +1867,9 @@ func _mm_effect_lines(act: String, a1: int, a2: int, opt: String, helpers: Dicti
 		"time_stop":
 			helpers["time_stop"] = true
 			return ["await _mm_time_stop(float(%d))" % a1]
+		"build_wall":
+			helpers["build_wall"] = true
+			return ["await _mm_build_wall(float(%d))" % a1]
 		"call_skill": return ["await skill()"]
 	return ["pass"]
 
@@ -1978,7 +1991,7 @@ func _mm_event_func(event: String, blocks: Array, helpers: Dictionary) -> Array:
 
 func _generate_action_script(p: Dictionary) -> String:
 	var scripts: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
-	var helpers := {"pull_self": false, "shoot": false, "time_stop": false}
+	var helpers := {"pull_self": false, "shoot": false, "time_stop": false, "eat_ball": false, "build_wall": false}
 	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）", "## 多事件积木脚本；由「积木画布」生成。"]
 	var seen_events := {}
 	for h in scripts:
@@ -2057,6 +2070,47 @@ func _generate_action_script(p: Dictionary) -> String:
 			"\tif is_instance_valid(ball):",
 			"\t\tball.set_physics_process(bphys)",
 			"\t\tball.velocity = bvel",
+			"",
+		])
+	if helpers.get("eat_ball", false):
+		lines.append_array([
+			"func _mm_eat_ball(duration: float) -> void:",
+			"\tvar elapsed := 0.0",
+			"\twhile elapsed < duration and is_instance_valid(ball) and is_instance_valid(player):",
+			"\t\tball.velocity /= 2.0",
+			"\t\tif ball.global_position.distance_to(player.global_position) > 30.0:",
+			"\t\t\tball.global_position = ball.global_position.move_toward(player.global_position, 1000.0 * get_process_delta_time())",
+			"\t\telapsed += get_process_delta_time()",
+			"\t\tawait get_tree().process_frame",
+			"",
+		])
+	if helpers.get("build_wall", false):
+		lines.append_array([
+			"func _mm_build_wall(duration: float) -> void:",
+			"\tvar wall := StaticBody2D.new()",
+			"\twall.name = \"MMWall\"",
+			"\twall.collision_layer = 16",
+			"\twall.collision_mask = 4",
+			"\tvar col := CollisionShape2D.new()",
+			"\tvar rect := RectangleShape2D.new()",
+			"\trect.size = Vector2(36, 760)",
+			"\tcol.shape = rect",
+			"\twall.add_child(col)",
+			"\tvar vis := Line2D.new()",
+			"\tvis.points = PackedVector2Array([Vector2(0, -380), Vector2(0, 380)])",
+			"\tvis.width = 13.0",
+			"\tvis.default_color = player.color.lerp(Color(1, 1, 1), 0.3)",
+			"\tvis.begin_cap_mode = Line2D.LINE_CAP_ROUND",
+			"\tvis.end_cap_mode = Line2D.LINE_CAP_ROUND",
+			"\twall.add_child(vis)",
+			"\tvar parent = Game.map if Game.map != null else get_parent()",
+			"\tif parent == null:",
+			"\t\treturn",
+			"\tparent.add_child(wall)",
+			"\twall.global_position = Vector2(-team_dir * max(web_dis - 20.0, 0.0), 0.0)",
+			"\tawait get_tree().create_timer(maxf(duration, 0.1)).timeout",
+			"\tif is_instance_valid(wall):",
+			"\t\twall.queue_free()",
 			"",
 		])
 	lines.append("")
