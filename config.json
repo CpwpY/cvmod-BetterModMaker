@@ -1,8 +1,8 @@
 {
     "mod_name": "BetterModMaker",
     "display_name": "模组工坊",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "CPY",
-    "description": "模组工坊（BetterModMaker）——《赛博排球》0.70+ 游戏内 mod 制作工具：像搭积木一样做本机单机球员 mod（条件/效果块，如“仅闯关：己方分数设为 25”），带积木手册、高级脚本入口、上传封面（自动裁 980×980）、校验、安装到本机、导出 zip、GitHub 授权登录一键上架（不填 Token）、导入本地 mod 直接上架。",
+    "description": "模组工坊（BetterModMaker）——《赛博排球》0.70+ 游戏内 mod 制作工具：像搭积木一样做本机单机球员 mod；31 种动作/效果 + 21 种条件 + 2 种触发事件（技能键/每帧），积木库/可用代码说明、高级脚本入口；上传封面自动裁 980×980、校验、安装到本机、导出 zip；GitHub 授权登录一键上架（不填 Token）、导入本地 mod 直接上架。",
     "aux_script": "BetterModMaker.gd"
 }
