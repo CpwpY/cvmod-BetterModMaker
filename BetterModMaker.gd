@@ -137,6 +137,7 @@ var _file_dialog_open := false
 # device flow
 var _device_polling := false
 var _device_busy := false
+var _login_session := 0
 var _device_code := ""
 var _device_user_code := ""
 var _device_interval := 5.0
@@ -3436,6 +3437,12 @@ func _ensure_modal() -> void:
 
 
 func _close_modal() -> void:
+	_device_polling = false
+	_device_busy = false
+	_device_code = ""
+	_device_user_code = ""
+	_login_session += 1
+	_upload_after_login = false
 	if is_instance_valid(_modal_layer):
 		_modal_layer.queue_free()
 	_modal_layer = null
@@ -3462,6 +3469,12 @@ func _modal_content() -> VBoxContainer:
 
 func _show_modal(kind: String) -> void:
 	_modal_kind = kind
+	if kind == "login":
+		_device_polling = false
+		_device_busy = false
+		_device_code = ""
+		_device_user_code = ""
+		_login_session += 1
 	_ensure_modal()
 	var v := _modal_content()
 	if kind == "guide":
@@ -3497,9 +3510,10 @@ func _show_modal(kind: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
-	row.add_child(_btn("打开 GitHub 授权页", _open_device_page, 200, 42))
-	row.add_child(_btn("复制 8 位码", _copy_user_code, 140, 42))
-	row.add_child(_btn("退出登录", _logout, 120, 42))
+	row.add_child(_btn("打开 GitHub 授权页", _open_device_page, 170, 42, 16))
+	row.add_child(_btn("复制 8 位码", _copy_user_code, 110, 42, 16))
+	row.add_child(_btn("重新获取登录码", _start_device_login, 135, 42, 16))
+	row.add_child(_btn("退出登录", _logout, 96, 42, 16))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(sp)
@@ -3525,19 +3539,57 @@ func _copy_user_code() -> void:
 	if not _device_user_code.is_empty():
 		DisplayServer.clipboard_set(_device_user_code)
 		_set_status("已复制 8 位码：" + _device_user_code)
+	else:
+		_set_status("还没有 8 位码：先点「登录 GitHub」或「重新获取登录码」", Color(1, 0.75, 0.5))
+
+
+func _http_request_fresh(method: int, url: String, headers: Array, body: String) -> Dictionary:
+	var req := HTTPRequest.new()
+	req.name = "BetterModMaker_HTTPFresh"
+	req.timeout = 25.0
+	add_child(req)
+	var err := req.request(url, PackedStringArray(headers), method, body)
+	if err != OK:
+		req.queue_free()
+		return {"ok": false, "status": 0, "error": "request error %d" % err, "data": {}}
+	var res: Array = await req.request_completed
+	if is_instance_valid(req):
+		req.queue_free()
+	var result: int = int(res[0])
+	var code: int = int(res[1])
+	var raw: PackedByteArray = res[3]
+	var text := raw.get_string_from_utf8()
+	var parsed = JSON.parse_string(text)
+	var data: Dictionary = parsed if parsed is Dictionary else {}
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return {"ok": false, "status": code, "error": "network error %d" % result, "data": data}
+	return {"ok": code >= 200 and code < 300, "status": code, "error": str(data.get("message", "")), "data": data}
 
 
 func _start_device_login() -> void:
-	if _device_polling or _device_busy:
-		return
-	_device_busy = true
-	_login_status_label.text = "正在向 GitHub 申请登录码..."
-	var body := "client_id=%s&scope=%s" % [OAUTH_CLIENT_ID.uri_encode(), OAUTH_SCOPE.uri_encode()]
-	var resp := await _http_request(HTTPClient.METHOD_POST, "https://github.com/login/device/code", ["Accept: application/json", "Content-Type: application/x-www-form-urlencoded", "User-Agent: BetterModMaker"], body)
+	# 每次点击都重新申请一个新码；取消旧的轮询/旧码，避免“上次的码过期/找不到，再点没反应”
+	_device_polling = false
 	_device_busy = false
+	_device_code = ""
+	_device_user_code = ""
+	_login_session += 1
+	var sess := _login_session
+	if is_instance_valid(_login_btn):
+		_login_btn.disabled = true
+	if is_instance_valid(_login_status_label):
+		_login_status_label.text = "正在向 GitHub 申请登录码..."
+	if is_instance_valid(_user_code_label):
+		_user_code_label.text = ""
+	var body := "client_id=%s&scope=%s" % [OAUTH_CLIENT_ID.uri_encode(), OAUTH_SCOPE.uri_encode()]
+	var resp := await _http_request_fresh(HTTPClient.METHOD_POST, "https://github.com/login/device/code", ["Accept: application/json", "Content-Type: application/x-www-form-urlencoded", "User-Agent: BetterModMaker"], body)
+	if sess != _login_session:
+		return
+	if not is_instance_valid(_login_status_label):
+		return
 	if not _resp_ok(resp):
 		_login_status_label.text = "登录失败：无法连接 GitHub（%s）\n可重试；不登录也能做 mod/导出 zip。" % str(resp.get("error", "network"))
-		_login_btn.disabled = false
+		if is_instance_valid(_login_btn):
+			_login_btn.disabled = false
 		return
 	var d: Dictionary = resp.get("data", {})
 	_device_code = str(d.get("device_code", ""))
@@ -3546,13 +3598,18 @@ func _start_device_login() -> void:
 	_device_next_poll = Time.get_ticks_msec() / 1000.0 + _device_interval
 	_device_started_at = Time.get_ticks_msec() / 1000.0
 	if _device_code.is_empty() or _device_user_code.is_empty():
-		_login_status_label.text = "登录失败：GitHub 没有返回设备码。"
+		_login_status_label.text = "登录失败：GitHub 没有返回设备码（可重试）。"
+		if is_instance_valid(_login_btn):
+			_login_btn.disabled = false
 		return
 	_device_polling = true
 	DisplayServer.clipboard_set(_device_user_code)
-	_login_status_label.text = "请在弹出的 GitHub 页面确认这个 8 位码（已复制）："
-	_user_code_label.text = _device_user_code
-	_login_btn.disabled = true
+	_login_status_label.text = "把下面 8 位码填到浏览器 github.com/login/device（已复制）；如果页面提示找不到码，点「重新获取登录码」："
+	if is_instance_valid(_user_code_label):
+		_user_code_label.text = _device_user_code
+	if is_instance_valid(_login_btn):
+		_login_btn.disabled = true
+	_set_status("已复制 8 位码：" + _device_user_code, Color(0.9, 0.85, 0.6))
 	OS.shell_open("https://github.com/login/device")
 
 
@@ -3564,20 +3621,27 @@ func _poll_device_token() -> void:
 		return
 	if Time.get_ticks_msec() / 1000.0 - _device_started_at > 900.0:
 		_device_polling = false
-		_login_status_label.text = "登录码已过期，请重新点「登录 GitHub」。"
-		_login_btn.disabled = false
+		if is_instance_valid(_login_status_label):
+			_login_status_label.text = "登录码已过期：点「重新获取登录码」或「登录 GitHub」。"
+		if is_instance_valid(_login_btn):
+			_login_btn.disabled = false
 		return
 	_device_busy = true
+	var sess := _login_session
 	var body := "client_id=%s&device_code=%s&grant_type=urn:ietf:params:oauth:grant-type:device_code" % [OAUTH_CLIENT_ID.uri_encode(), _device_code.uri_encode()]
-	var resp := await _http_request(HTTPClient.METHOD_POST, "https://github.com/login/oauth/access_token", ["Accept: application/json", "Content-Type: application/x-www-form-urlencoded", "User-Agent: BetterModMaker"], body)
+	var resp := await _http_request_fresh(HTTPClient.METHOD_POST, "https://github.com/login/oauth/access_token", ["Accept: application/json", "Content-Type: application/x-www-form-urlencoded", "User-Agent: BetterModMaker"], body)
+	if sess != _login_session:
+		_device_busy = false
+		return
 	_device_busy = false
 	if not _resp_ok(resp):
-		# 网络抖动不算失败，下次再试
 		if int(resp.get("status", 0)) == 0:
 			return
 		_device_polling = false
-		_login_status_label.text = "登录失败：%s" % str(resp.get("error", "network"))
-		_login_btn.disabled = false
+		if is_instance_valid(_login_status_label):
+			_login_status_label.text = "登录失败：%s" % str(resp.get("error", "network"))
+		if is_instance_valid(_login_btn):
+			_login_btn.disabled = false
 		return
 	var d: Dictionary = resp.get("data", {})
 	var err := str(d.get("error", ""))
@@ -3588,8 +3652,10 @@ func _poll_device_token() -> void:
 		return
 	if err == "expired_token" or err == "access_denied" or not err.is_empty():
 		_device_polling = false
-		_login_status_label.text = "登录未完成：%s（可重新点登录）" % ("你取消了授权" if err == "access_denied" else err)
-		_login_btn.disabled = false
+		if is_instance_valid(_login_status_label):
+			_login_status_label.text = "登录未完成：%s（可点「重新获取登录码」）" % ("你取消了授权" if err == "access_denied" else err)
+		if is_instance_valid(_login_btn):
+			_login_btn.disabled = false
 		return
 	var token := str(d.get("access_token", ""))
 	if token.is_empty():
@@ -3599,7 +3665,7 @@ func _poll_device_token() -> void:
 
 
 func _finish_login(token: String) -> void:
-	var resp := await _http_request(HTTPClient.METHOD_GET, "https://api.github.com/user", ["Authorization: Bearer " + token, "Accept: application/vnd.github+json", "User-Agent: BetterModMaker"], "")
+	var resp := await _http_request_fresh(HTTPClient.METHOD_GET, "https://api.github.com/user", ["Authorization: Bearer " + token, "Accept: application/vnd.github+json", "User-Agent: BetterModMaker"], "")
 	var login := ""
 	if _resp_ok(resp):
 		login = str(resp.get("data", {}).get("login", ""))
@@ -3609,11 +3675,14 @@ func _finish_login(token: String) -> void:
 	_save_account()
 	if is_instance_valid(_login_status_label):
 		_login_status_label.text = "已登录：" + login
+	if is_instance_valid(_user_code_label):
+		_user_code_label.text = ""
 	if is_instance_valid(_account_label):
 		_account_label.text = "GitHub：已登录：" + login
 	_set_status("GitHub 已登录：" + login, Color(0.55, 1.0, 0.7))
-	if _upload_after_login:
-		_upload_after_login = false
+	var do_up := _upload_after_login
+	_upload_after_login = false
+	if do_up:
 		_close_modal()
 		_do_upload()
 
