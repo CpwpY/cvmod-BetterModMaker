@@ -1,8 +1,8 @@
 {
     "mod_name": "BetterModMaker",
     "display_name": "模组工坊",
-    "version": "4.0.3",
+    "version": "4.1.0",
     "author": "CPY",
-    "description": "模组工坊（BetterModMaker）——《赛博排球》0.70+ 游戏内 mod 制作工具：Scratch 式积木画布（拖拽预览/落点插入线、嵌套 C 形块可连续放多块、多事件帽子、条件槽）；第一性原理原语层（白名单表达式与变量 $x、设置球/我属性、施加力、如果表达式、自定义效果/Buff 创建-每帧-结束-挂载、跟随连线），可直接造新效果；模板可查看原语层与生成代码；模板只来自原版非标准角色+空+规则示例+原创原语示例（含建造者造墙、吃豆人吃球、钩爪、追击、冰/冲击波/狂暴、射手、自由人）；可写自定义 README（Markdown，导出/上架作为 README.md，市场详情页展示）；已上架 mod 可一键下架（仓库重命名为 archive-<ID>，市场移除、旧安装不受影响）；上传封面调用系统图库并支持 JPG 与拖入；校验、安装/导出、GitHub 授权一键上架（4.0.1 登录修复 + 4.0.2 积木/原语可用性修复）、导入本地 mod 上架。",
+    "description": "模组工坊（BetterModMaker）——《赛博排球》0.70+ 游戏内 mod 制作工具：Scratch 式积木画布（拖拽预览/落点插入线、C 形块可连续放多块、多事件帽子、条件槽）；4.1 补齐六类自由度：①原生动作（jump/dash/atk_rpc/dig_rpc/high_atk/AI_atk/AI_dig/AI_block/move 等）②AI 事件与钩子（ai/AI/second_ball/AI_atk/AI_dig/AI_block/high_atk/enemy_third + 沿用原生 AI）③列表/对象引用/带参数自定义函数 ④视觉节点（文字/矩形/线/圆）与音频/内置音效原语 ⑤自定义效果参数 + 6 个回调（创建/每帧/结束/扣球出球/触球/落地）+ 挂到球/我/对方/队伍 ⑥更多事件（球触球/落地/分数/回合开始/结束）；另有表达式/变量/设置属性/施加力/跟随连线/模板原语层查看/模板只来自原版+规则+原创示例/自定义 README/已上架下架/系统图库封面 JPG+拖入/GitHub 一键上架。",
     "aux_script": "BetterModMaker.gd"
 }
