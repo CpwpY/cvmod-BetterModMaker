@@ -115,6 +115,7 @@ var _mm_active_hat := ""
 var _mm_active_stack: Dictionary = {}
 var _mm_hover_stack: Control
 var _mm_drop_line: ColorRect
+var _mm_stack_controls: Dictionary = {}
 var _drop_connected := false
 var _block_controls: Array = []
 var _advanced_check: CheckBox
@@ -1282,6 +1283,37 @@ class DropStack extends VBoxContainer:
 			owner_ref._clear_drop_hover()
 
 
+class DropRow extends PanelContainer:
+	var owner_ref: Node
+	var stack_ref: Dictionary = {}
+	var stack_control: Control
+	func _can_drop_data(pos: Vector2, data: Variant) -> bool:
+		if owner_ref == null or not (data is Dictionary):
+			return false
+		if not owner_ref._can_drop_stack(stack_ref, data):
+			return false
+		if is_instance_valid(stack_control):
+			var sp: Vector2 = stack_control.get_global_transform().affine_inverse() * (get_global_transform() * pos)
+			owner_ref._set_drop_hover(stack_control, sp)
+		return true
+	func _drop_data(pos: Vector2, data: Variant) -> void:
+		if owner_ref == null or not (data is Dictionary):
+			return
+		owner_ref._clear_drop_hover()
+		if not is_instance_valid(stack_control):
+			return
+		var rows: Array = []
+		for c in stack_control.get_children():
+			if c is Control and not (c is Label) and c.name != "MMDropLine":
+				rows.append(c)
+		var idx: int = rows.find(self)
+		if idx < 0:
+			idx = rows.size()
+		elif pos.y > size.y * 0.5:
+			idx += 1
+		owner_ref._drop_stack(stack_ref, Vector2.ZERO, data, stack_control, idx)
+
+
 class CondSlot extends Button:
 	var owner_ref: Node
 	var cond_ref: Dictionary = {}
@@ -1430,6 +1462,7 @@ func _populate_canvas() -> void:
 	if _mm_canvas == null or not is_instance_valid(_mm_canvas):
 		return
 	_clear_drop_hover()
+	_mm_stack_controls.clear()
 	var scripts: Array = _project.get("scripts", [])
 	if scripts.is_empty():
 		scripts.append({"id": _next_mm_id("h"), "event": "skill", "blocks": []})
@@ -1500,19 +1533,20 @@ func _build_hat(hat: Dictionary, _hi: int = 0) -> Control:
 	var ds := DropStack.new()
 	ds.owner_ref = self
 	ds.stack_ref = root_ref
+	ds.mouse_filter = Control.MOUSE_FILTER_STOP
 	ds.add_theme_constant_override("separation", 4)
+	_mm_stack_controls[_stack_key(root_ref)] = ds
 	var stmts: Array = hat.get("blocks", [])
 	for st in stmts:
 		if st is Dictionary:
 			ds.add_child(_build_stmt(st, root_ref))
-	if stmts.is_empty():
-		ds.add_child(_drop_hint())
+	ds.add_child(_drop_hint("拖积木到这里（可继续添加）"))
 	v.add_child(ds)
 	return block
 
 
-func _drop_hint() -> Label:
-	var l := _label("把积木拖到这里（或点左侧积木添加）", 12, Color(0.55, 0.62, 0.72))
+func _drop_hint(text: String = "把积木拖到这里（或点左侧积木添加）") -> Label:
+	var l := _label(text, 12, Color(0.55, 0.62, 0.72))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -1524,14 +1558,15 @@ func _c_body(stack_ref: Dictionary, stmts: Array, hint_text: String = "拖积木
 	var ds := DropStack.new()
 	ds.owner_ref = self
 	ds.stack_ref = stack_ref
+	ds.mouse_filter = Control.MOUSE_FILTER_STOP
 	ds.add_theme_constant_override("separation", 4)
+	_mm_stack_controls[_stack_key(stack_ref)] = ds
 	for st in stmts:
 		if st is Dictionary:
 			ds.add_child(_build_stmt(st, stack_ref))
-	if stmts.is_empty():
-		var l := _label(hint_text, 12, Color(0.55, 0.62, 0.72))
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ds.add_child(l)
+	var hint_l := _label(hint_text if stmts.is_empty() else "拖积木到这里（可继续添加）", 12, Color(0.55, 0.62, 0.72))
+	hint_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ds.add_child(hint_l)
 	m.add_child(ds)
 	return m
 
@@ -1602,7 +1637,10 @@ func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
 		col = Color(0.2, 0.65, 0.62)
 	elif t == "effect":
 		col = _effect_color(str(st.get("action", "")))
-	var panel := PanelContainer.new()
+	var panel := DropRow.new()
+	panel.owner_ref = self
+	panel.stack_ref = stack_ref
+	panel.stack_control = _mm_stack_controls.get(_stack_key(stack_ref))
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.24, 0.97)
 	sb.border_color = Color(col.r, col.g, col.b, 0.85)
@@ -1611,9 +1649,11 @@ func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
 	panel.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(v)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 5)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(h)
 	var drag_label := "积木"
 	match t:
@@ -1737,6 +1777,9 @@ func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
 			if eids.is_empty():
 				eo.add_item("（先在上方新建效果）")
 				eids.append("")
+			elif not eids.has(str(st.get("opt", ""))):
+				# 修复：从积木库添加时 opt 为空，但下拉默认显示了第一个效果；同步写回，避免校验说“没选中效果”
+				st["opt"] = eids[0]
 			eo.selected = max(0, eids.find(str(st.get("opt", ""))))
 			eo.item_selected.connect(_on_stmt_opt_changed.bind(ref, eids, "opt"))
 			h.add_child(eo)
@@ -1910,6 +1953,10 @@ func _palette_click(payload: Dictionary) -> void:
 		elif _find_hat(scripts, str(target.get("hat", ""))).is_empty():
 			target = {"scope": "hat", "hat": _mm_active_hat, "path": []}
 		var st: Dictionary = payload.get("stmt", {}).duplicate(true)
+		if str(st.get("type", "")) == "attach_fx" and str(st.get("opt", "")).is_empty():
+			var effs: Array = _project.get("effects", []) if _project.get("effects", []) is Array else []
+			if not effs.is_empty() and effs[0] is Dictionary:
+				st["opt"] = str(effs[0].get("id", ""))
 		_assign_mm_ids(st)
 		_stack_list_for(scripts, target).append(st)
 		_mm_active_stack = target
@@ -1930,6 +1977,10 @@ func _can_drop_stack(stack_ref: Dictionary, data: Dictionary) -> bool:
 			return false
 		return true
 	return false
+
+
+func _stack_key(ref: Dictionary) -> String:
+	return JSON.stringify({"s": str(ref.get("scope", "")), "h": str(ref.get("hat", "")), "e": str(ref.get("eid", "")), "p": str(ref.get("phase", "")), "path": ref.get("path", [])})
 
 
 func _clear_drop_hover() -> void:
@@ -1985,14 +2036,16 @@ func _set_drop_hover(stack_control: Control, at_pos: Vector2) -> void:
 	_mm_drop_line = line
 
 
-func _drop_stack(stack_ref: Dictionary, at_pos: Vector2, data: Dictionary, stack_control: Control) -> void:
+func _drop_stack(stack_ref: Dictionary, at_pos: Vector2, data: Dictionary, stack_control: Control, forced_idx: int = -1) -> void:
 	var scripts: Array = _project.get("scripts", [])
 	var kind := str(data.get("kind", ""))
 	var target_list := _stack_list_for(scripts, stack_ref)
 	if target_list.is_empty() and _find_hat(scripts, str(stack_ref.get("hat", ""))).is_empty():
 		return
-	var idx := target_list.size()
-	if stack_control != null and is_instance_valid(stack_control):
+	var idx := forced_idx
+	if idx < 0:
+		idx = target_list.size()
+	if forced_idx < 0 and stack_control != null and is_instance_valid(stack_control):
 		var rows: Array = []
 		for c in stack_control.get_children():
 			if c is Control and not (c is Label) and c.name != "MMDropLine":
