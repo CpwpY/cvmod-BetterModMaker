@@ -121,6 +121,8 @@ var _block_controls: Array = []
 var _advanced_check: CheckBox
 var _script_edit: TextEdit
 var _import_readme: TextEdit
+var _readme_edit: TextEdit
+var _readme_dirty := false
 var _event_opt: OptionButton
 var _pal_cond: OptionButton
 var _pal_action: OptionButton
@@ -146,6 +148,7 @@ var _device_next_poll := 0.0
 var _device_http: HTTPRequest
 var _https: HTTPRequest
 var _upload_after_login := false
+var _delist_after_login := false
 var _login_status_label: Label
 var _user_code_label: Label
 var _login_btn: Button
@@ -513,6 +516,8 @@ func _project_card(dir_name: String, data: Dictionary) -> Control:
 	btns.add_theme_constant_override("separation", 6)
 	row.add_child(btns)
 	btns.add_child(_btn("打开", _open_project.bind(dir_name), 70, 36, 16))
+	if not str(data.get("uploaded_repo", "")).is_empty():
+		btns.add_child(_btn("下架", _on_delist_project_pressed.bind(dir_name), 62, 36, 16))
 	btns.add_child(_btn("删除", _delete_project.bind(dir_name), 70, 36, 16))
 	return card
 
@@ -631,6 +636,8 @@ func _show_editor() -> void:
 	_pal_action = null
 	_advanced_check = null
 	_script_edit = null
+	_readme_edit = null
+	_readme_dirty = false
 	_mm_canvas = null
 	_mm_blocks_scroll = null
 	_normalize_project(_project)
@@ -640,17 +647,18 @@ func _show_editor() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	_content.add_child(top)
-	top.add_child(_btn("← 返回首页", _show_home, 105, 34, 15))
+	top.add_child(_btn("← 返回首页", _show_home, 100, 34, 14))
 	top.add_child(_label(("导入的本地 mod：" if is_import else "球员：") + str(_project.get("display_name", "")), 21))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	top.add_child(_btn("校验", _on_validate_pressed, 64, 34, 15))
-	top.add_child(_btn("保存", _on_save_pressed, 64, 34, 15))
+	top.add_child(_btn("校验", _on_validate_pressed, 56, 34, 14))
+	top.add_child(_btn("保存", _on_save_pressed, 56, 34, 14))
 	if not is_import:
-		top.add_child(_btn("安装到本机", _on_install_pressed, 100, 34, 15))
-	top.add_child(_btn("导出 zip", _on_export_pressed, 86, 34, 15))
-	top.add_child(_btn("一键上架", _on_upload_pressed, 92, 34, 15))
+		top.add_child(_btn("安装", _on_install_pressed, 64, 34, 14))
+	top.add_child(_btn("导出", _on_export_pressed, 58, 34, 14))
+	top.add_child(_btn("一键上架", _on_upload_pressed, 84, 34, 14))
+	top.add_child(_btn("下架", _on_delist_pressed, 56, 34, 14))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -708,6 +716,25 @@ func _build_player_fields(body: VBoxContainer) -> void:
 		["description", "简介", str(_project.get("description", ""))],
 	]:
 		_editor_field(g, item[0], item[1], item[2])
+	# README（模组市场详情页展示）
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 8)
+	body.add_child(rh)
+	rh.add_child(_label("README（模组市场详情页会显示，支持 Markdown；不写则自动生成）", 16, Color(0.6, 0.9, 1.0)))
+	var rsp := Control.new()
+	rsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rh.add_child(rsp)
+	rh.add_child(_btn("恢复默认模板", _reset_readme_clicked, 120, 32, 13))
+	_readme_edit = TextEdit.new()
+	_readme_edit.custom_minimum_size = Vector2(0, 170)
+	_readme_edit.add_theme_font_size_override("font_size", 14)
+	_readme_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var cur_readme := str(_project.get("readme", ""))
+	_readme_edit.text = cur_readme if not cur_readme.strip_edges().is_empty() else _build_readme(_project)
+	_readme_dirty = false
+	_readme_edit.text_changed.connect(_on_readme_text_changed)
+	body.add_child(_readme_edit)
+	body.add_child(_label("这里写的内容会在导出/上架时作为 README.md 上传；模组市场详情页直接显示它（第一次用「恢复默认模板」或自己写都可以）。", 12, Color(0.65, 0.75, 0.86), true))
 	_make_row_label(body, "球员卡数值（超出范围校验会标错）")
 	var g2 := GridContainer.new()
 	g2.columns = 4
@@ -716,6 +743,22 @@ func _build_player_fields(body: VBoxContainer) -> void:
 	body.add_child(g2)
 	for k in ["cost", "color", "outline_color", "move_speed", "jump_speed", "base_defend_size", "base_atk_range", "spike_force", "set_force", "spike_size", "st_recover_speed", "jump_speed_factor", "base_dash_cd", "st_consume_speed", "set_ball_order", "first_dig_order", "spike_order"]:
 		_editor_field(g2, k, STAT_LABELS.get(k, k), str(_project.get(k, PLAYER_DEFAULTS.get(k, ""))))
+
+
+func _on_readme_text_changed() -> void:
+	if not is_instance_valid(_readme_edit) or _project.is_empty():
+		return
+	_readme_dirty = true
+	_project["readme"] = str(_readme_edit.text)
+
+
+func _reset_readme_clicked() -> void:
+	_project["readme"] = ""
+	_readme_dirty = false
+	if is_instance_valid(_readme_edit):
+		_readme_edit.text = _build_readme(_project)
+	_save_project()
+	_set_status("README 已恢复为自动生成的默认模板（描述/版本/金币花费改动时会自动更新）")
 
 
 func _build_import_fields(body: VBoxContainer) -> void:
@@ -2315,6 +2358,7 @@ func _new_from_template(tid: String) -> void:
 		"cover": "", "advanced": false, "uploaded_repo": "", "installed": false, "exported": false,
 		"event": "skill", "blocks": [],
 		"scripts": scripts,
+		"readme": "",
 		"script": "",
 	}
 	var fx_list: Array = []
@@ -2515,6 +2559,12 @@ func _collect_editor() -> void:
 				_project["script"] = str(_script_edit.text)
 			else:
 				_project["script"] = _generate_action_script(_project)
+		if is_instance_valid(_readme_edit):
+			if _readme_dirty:
+				var rt := str(_readme_edit.text)
+				_project["readme"] = rt if not rt.strip_edges().is_empty() else ""
+			elif str(_project.get("readme", "")).strip_edges().is_empty():
+				_project["readme"] = ""
 	else:
 		if is_instance_valid(_import_readme):
 			_project["readme"] = str(_import_readme.text)
@@ -3125,6 +3175,9 @@ func _build_import_files(p: Dictionary) -> Dictionary:
 
 
 func _build_readme(p: Dictionary) -> String:
+	var custom := str(p.get("readme", ""))
+	if not custom.strip_edges().is_empty():
+		return custom
 	var is_import := str(p.get("type", "player")) == "import"
 	var id := str(p.get("mod_id", ""))
 	var t := "# %s\n\n" % str(p.get("display_name", id))
@@ -3496,6 +3549,7 @@ func _close_modal() -> void:
 	_device_user_code = ""
 	_login_session += 1
 	_upload_after_login = false
+	_delist_after_login = false
 	if is_instance_valid(_modal_layer):
 		_modal_layer.queue_free()
 	_modal_layer = null
@@ -3734,10 +3788,102 @@ func _finish_login(token: String) -> void:
 		_account_label.text = "GitHub：已登录：" + login
 	_set_status("GitHub 已登录：" + login, Color(0.55, 1.0, 0.7))
 	var do_up := _upload_after_login
+	var do_delist := _delist_after_login
 	_upload_after_login = false
+	_delist_after_login = false
 	if do_up:
 		_close_modal()
 		_do_upload()
+	elif do_delist:
+		_close_modal()
+		_do_delist()
+
+
+func _on_delist_project_pressed(dir_name: String) -> void:
+	var data := _read_json(PROJECTS.path_join(dir_name).path_join("project.json"))
+	if data.is_empty():
+		_set_status("读取项目失败")
+		return
+	_project = data
+	_project_dir = dir_name
+	_show_confirm_delist()
+
+
+func _on_delist_pressed() -> void:
+	_collect_editor()
+	_save_project()
+	_show_confirm_delist()
+
+
+func _show_confirm_delist() -> void:
+	_ensure_modal()
+	_modal_kind = "delist_confirm"
+	var v := _modal_content()
+	var id := str(_project.get("mod_id", "")).strip_edges()
+	var login := str(_account.get("login", "")) if _has_token() else "（未登录）"
+	v.add_child(_label("下架模组？", 24))
+	v.add_child(_label("仓库：cvmod-%s（账号：%s）" % [id, login], 15, Color(0.9, 0.95, 1.0), true))
+	v.add_child(_label("下架 = 把 GitHub 仓库 cvmod-%s 重命名为 archive-%s（不再以 cvmod- 开头，市场列表/搜索里会移除，约 10 分钟刷新）。\n旧安装的玩家不受影响；仓库不会删除，以后重新上架会新建 cvmod-%s。\n如果 GitHub 不支持删除，这是最安全的撤回方式；要彻底删除可之后到 GitHub 手动删 archive 仓库。" % [id, id, id], 13, Color(0.78, 0.85, 0.94), true))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	row.add_child(_btn("确认下架", _confirm_delist, 110, 40, 15))
+	row.add_child(_btn("取消", _close_modal, 90, 40, 15))
+
+
+func _confirm_delist() -> void:
+	_close_modal()
+	if not _has_token():
+		_delist_after_login = true
+		_upload_after_login = false
+		_show_modal("login")
+		_login_status_label.text = "下架需要登录 GitHub：点「登录 GitHub」授权后自动继续下架；没有账号点下面蓝色链接。"
+		return
+	_do_delist()
+
+
+func _do_delist() -> void:
+	var project := _project.duplicate(true)
+	var id := str(project.get("mod_id", "")).strip_edges()
+	var login := str(_account.get("login", ""))
+	var token := str(_account.get("token", ""))
+	if id.is_empty() or login.is_empty() or token.is_empty():
+		_set_status("下架失败：未登录或项目 ID 为空")
+		return
+	var repo := "cvmod-" + id
+	var headers := ["Authorization: Bearer " + token, "Accept: application/vnd.github+json", "User-Agent: BetterModMaker", "Content-Type: application/json"]
+	_set_status("正在下架：%s ..." % repo, Color(0.8, 0.9, 1.0))
+	var cur := await _http_request(HTTPClient.METHOD_GET, "https://api.github.com/repos/%s/%s" % [login, repo], headers, "")
+	if not _resp_ok(cur):
+		if int(cur.get("status", 0)) == 404:
+			_project["uploaded_repo"] = ""
+			_save_project()
+			if _screen == "home":
+				_refresh_projects()
+			_set_status("无需下架：找不到 %s/%s（可能已下架，或不是这个账号上架的）" % [login, repo], Color(1, 0.75, 0.5))
+			_show_message("无需下架", "找不到仓库 %s/%s。\n可能它已经下架/改名，或者它是在别的 GitHub 账号上架的。" % [login, repo])
+			return
+		_set_status("下架失败：读取仓库失败（%s）" % _resp_error(cur), Color(1, 0.55, 0.5))
+		_show_message("下架失败", _resp_error(cur))
+		return
+	var new_name := "archive-" + id
+	var body := JSON.stringify({"name": new_name})
+	var r := await _http_request(HTTPClient.METHOD_PATCH, "https://api.github.com/repos/%s/%s" % [login, repo], headers, body)
+	if not _resp_ok(r) and int(r.get("status", 0)) == 422:
+		new_name = "archive-%s-%d" % [id, int(Time.get_unix_time_from_system())]
+		r = await _http_request(HTTPClient.METHOD_PATCH, "https://api.github.com/repos/%s/%s" % [login, repo], headers, JSON.stringify({"name": new_name}))
+	if not _resp_ok(r):
+		_set_status("下架失败：%s" % _resp_error(r), Color(1, 0.55, 0.5))
+		_show_message("下架失败", _resp_error(r) + "\n\n也可以在 GitHub 上把 cvmod-%s 改名为 archive-%s（或删除），再回这里点一次下架清理状态。" % [id, id])
+		return
+	_project["uploaded_repo"] = ""
+	_project["delisted_repo"] = "%s/%s" % [login, new_name]
+	_save_project()
+	if _screen == "home":
+		_refresh_projects()
+	var url := "https://github.com/%s/%s" % [login, new_name]
+	_set_status("已下架：%s → %s（市场约 10 分钟刷新）" % [repo, new_name], Color(0.55, 1.0, 0.7))
+	_show_message("已下架", "仓库已从 cvmod-%s 重命名为 %s：\n%s\n\n它不再以 cvmod- 开头，市场列表/搜索会移除（约 10 分钟刷新）；旧安装的玩家不受影响。\n以后重新上架会新建 cvmod-%s 仓库；archive 仓库可留作备份，也可到 GitHub 手动删除。" % [id, new_name, url, id])
 
 
 func _on_upload_pressed() -> void:
@@ -3749,6 +3895,7 @@ func _on_upload_pressed() -> void:
 		return
 	if not _has_token():
 		_upload_after_login = true
+		_delist_after_login = false
 		_show_modal("login")
 		_login_status_label.text = "上架需要登录 GitHub：点「登录 GitHub」授权后会继续上架；没有账号点下面蓝色链接。"
 		return
