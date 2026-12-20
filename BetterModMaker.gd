@@ -52,14 +52,27 @@ const DANGEROUS_HARD := [
 	"ProjectSettings.load_resource_pack", "ProjectSettings.save",
 ]
 const DANGEROUS_WARN := ["FileAccess", "DirAccess", "OS.get_environment", "ResourceSaver", "ProjectSettings.", "ResourceLoader.load"]
-const EVENT_KEYS := ["skill", "frame", "atk", "first_dig", "service"]
-const EVENT_TEXT := ["当按下技能键（Skill）", "当每帧（AI/自动时每帧）", "当我的扣球出球（攻击 Buff）", "当该我接一传", "当该我发球"]
+const EVENT_KEYS := ["skill", "frame", "atk", "first_dig", "service", "ai", "AI", "second_ball", "AI_atk", "AI_dig", "AI_block", "high_atk", "enemy_third", "ball_hit", "ball_land", "score", "round_start", "round_end"]
+const EVENT_TEXT := ["当按下技能键（Skill）", "当每帧（AI/自动时每帧）", "当我的扣球出球（攻击 Buff）", "当该我接一传", "当该我发球", "当 AI 决策 ai()", "当 AI 总控 AI()", "当二传 second_ball()", "当 AI 扣球 AI_atk()", "当 AI 接球 AI_dig()", "当 AI 拦网 AI_block()", "当高球处理 high_atk()", "当对方三触 enemy_third()", "当球被击中/触球", "当球落地", "当分数变化", "当回合开始（发球）", "当回合结束（得分）"]
 const EVENT_HELP := {
 	"skill": "按 Skill 键（或 AI 调 skill）时执行；func skill()",
-	"frame": "每帧执行，叠加在原生 AI 之后；func _process(delta)",
+	"frame": "每帧执行，叠加在原生 AI 之后；func _process(delta)。注意：覆盖后仍会先调 super(delta) 跑原生 AI",
 	"atk": "我的扣球出球瞬间（player_atk_add_force）；用来给球附加 冰/冲击波/狂暴 Buff",
 	"first_dig": "轮到我接一传时（first_dig）；可放「自动释放技能」等",
 	"service": "轮到我发球时（service）；可放「自动释放技能」等",
+	"ai": "AI 在场上的每次决策（func ai()）；默认不跑原生 AI，需要保留就放一块「沿用原生 AI：ai」",
+	"AI": "AI 总控（func AI()）；覆盖整个 AI 流程，需要保留就放「沿用原生 AI：AI」",
+	"second_ball": "AI 二传时（func second_ball()）；原生逻辑用「沿用原生 AI：second_ball」保留",
+	"AI_atk": "AI 决定扣球时（func AI_atk(type)）；原生逻辑用「沿用原生 AI：AI_atk」",
+	"AI_dig": "AI 决定接球时（func AI_dig()）；原生逻辑用「沿用原生 AI：AI_dig」",
+	"AI_block": "AI 拦网时（func AI_block()）；原生逻辑用「沿用原生 AI：AI_block」",
+	"high_atk": "AI 高球处理时（func high_atk(type)）；原生逻辑用「沿用原生 AI：high_atk」",
+	"enemy_third": "对方第三触/组织拦网时（func enemy_third()）；原生逻辑用「沿用原生 AI：enemy_third」",
+	"ball_hit": "球被击中/触球时（hit_times 变化）；由每帧检测触发",
+	"ball_land": "球落地时（is_falled 变 true）；由每帧检测触发",
+	"score": "任意一方分数变化时（得分）；由每帧检测触发",
+	"round_start": "下一回合开始、球进入发球状态时（is_service 变 true）；由每帧检测触发",
+	"round_end": "回合结束/得分时（与 score 同一触发）；由每帧检测触发",
 }
 const COND_KEYS := ["always", "stage", "not_stage", "opp_score_ge", "own_score_lt", "own_score_ge", "ball_own", "ball_enemy", "ball_high", "ball_low", "ball_speed_ge", "ball_hit_ge", "ball_hit_eq", "on_floor", "in_air", "can_spike", "can_dash", "st_ge", "ball_dist_lt", "is_servicer", "ball_not_service", "ball_not_falled", "random"]
 const COND_TEXT := ["总是", "仅闯关模式", "非闯关模式", "对手分数 ≥ N", "己方分数 < N", "己方分数 ≥ N", "球在本方半场", "球在对方半场", "球高于网", "球低于网", "球速 ≥ N", "触球次数 ≥ N", "触球次数 = N", "我在地面", "我在空中", "我可以扣球", "我可以冲刺", "体力 ≥ N%", "离球距离 < N", "我是发球者", "球不是发球", "球没落地", "随机概率 < N%"]
@@ -92,7 +105,44 @@ const PROP_KEYS := ["ball_pos_x", "ball_pos_y", "ball_vel_x", "ball_vel_y", "bal
 const PROP_TEXT := ["球.位置.x", "球.位置.y", "球.速度.x", "球.速度.y", "球.重力 G", "球.阻力", "球.出球者=我", "我.位置.x", "我.位置.y", "我.速度.x", "我.速度.y", "我.移动方向", "我.禁用", "我.体力", "我方.分数", "对方.分数", "关卡.目标分"]
 const FORCE_TARGET_KEYS := ["ball", "player"]
 const FORCE_TARGET_TEXT := ["球", "我"]
-const EXPR_ALLOWED := ["ball", "player", "own", "other", "target", "delta", "Game", "LevelManager", "Vector2", "PI", "true", "false", "null", "randf", "randf_range", "randi_range", "abs", "absf", "min", "max", "minf", "maxf", "clamp", "clampf", "sqrt", "sin", "cos", "floor", "ceil", "round", "int", "float", "global_position", "velocity", "speed", "hit_times", "belonging", "is_service", "is_falled", "G", "resistance", "x", "y", "length", "normalized", "distance_to", "direction_to", "move_toward", "lerp", "move_dir", "disabled", "st_value", "color", "score", "id", "players", "map", "singal_target_score", "web_height", "state", "cur_level", "resource_name", "skill_cd", "wait_time", "r", "g", "b", "a", "atker", "is_local", "team", "other_team", "team_dir", "web_dis", "can_spike", "can_dash", "is_on_floor", "is_under_web", "target_position", "is_hit", "final_spike_force", "size", "is_physics_processing"]
+const ATTACH_TARGET_KEYS := ["ball", "player", "enemy", "own_team", "enemy_team"]
+const ATTACH_TARGET_TEXT := ["球", "我", "对方球员", "我方队伍", "对方队伍"]
+const NATIVE_ACTIONS := [
+	{"key": "jump", "text": "跳跃 jump(力度)", "expr": "player.jump_force"},
+	{"key": "dash", "text": "冲刺 dash(方向 Vector2)", "expr": "Vector2(team_dir, 0)"},
+	{"key": "dash_target_ball", "text": "冲刺到球落点 dash_target_ball()", "expr": ""},
+	{"key": "dash_ball", "text": "冲向球 dash_ball()", "expr": ""},
+	{"key": "up_dash", "text": "向上冲刺 up_dash()", "expr": ""},
+	{"key": "down_dash", "text": "向下冲刺 down_dash()", "expr": ""},
+	{"key": "dash_team", "text": "向对方半场冲刺 dash_team()", "expr": ""},
+	{"key": "atk", "text": "扣球/传球 atk_rpc(类型)", "expr": "", "types": ["Null", "Normal", "Kill", "HighPass", "HighUnPass"], "default_type": "Normal"},
+	{"key": "dig", "text": "接球/传球 dig_rpc(类型)", "expr": "", "types": ["Defend", "Atk", "PassBall", "DropBall"], "default_type": "Atk"},
+	{"key": "high_atk", "text": "高球处理 high_atk(类型)", "expr": "", "types": ["Null", "Normal", "Kill", "HighPass", "HighUnPass"], "default_type": "Null"},
+	{"key": "AI_atk", "text": "原生 AI 扣球 AI_atk(类型)", "expr": "", "types": ["Null", "Normal", "Kill", "HighPass", "HighUnPass"], "default_type": "Null"},
+	{"key": "AI_dig", "text": "原生 AI 接球 AI_dig()", "expr": ""},
+	{"key": "AI_block", "text": "原生 AI 拦网 AI_block()", "expr": ""},
+	{"key": "move", "text": "移动到 x 坐标 move(x)", "expr": "0"},
+	{"key": "move_default", "text": "回默认站位 move_default(偏移)", "expr": "0"},
+	{"key": "move_under_ball", "text": "移动到球下 move_under_ball(偏移)", "expr": "0"},
+	{"key": "move_ball", "text": "移动到球侧 move_ball(偏移)", "expr": "0"},
+	{"key": "move_defend", "text": "移动到防守位 move_defend()", "expr": ""},
+	{"key": "move_ready_atk", "text": "移动到准备进攻位 move_ready_atk(偏移)", "expr": "0"},
+	{"key": "ready_order_atk", "text": "二传准备进攻 ready_order_atk(缓冲)", "expr": "0"},
+	{"key": "protect_akter", "text": "保护攻手 protect_akter(偏移)", "expr": "0"},
+	{"key": "set_defend", "text": "设置防守姿态 is_defend(布尔)", "expr": "true"},
+]
+const NATIVE_AI_KEYS := ["ai", "AI", "first_dig", "service", "second_ball", "enemy_third", "high_atk", "AI_atk", "AI_dig", "AI_block"]
+const NATIVE_AI_TEXT := ["ai() 决策", "AI() 总控", "first_dig() 一传", "service() 发球", "second_ball() 二传", "enemy_third() 对方三触", "high_atk() 高球", "AI_atk() 扣球", "AI_dig() 接球", "AI_block() 拦网"]
+const OBJ_TARGET_KEYS := ["ball", "player", "enemy", "own_team", "enemy_team", "level", "target"]
+const OBJ_TARGET_TEXT := ["球", "我", "对方球员", "我方队伍", "对方队伍", "关卡 LevelManager", "效果目标"]
+const VISUAL_KIND_KEYS := ["text", "rect", "line", "circle"]
+const VISUAL_KIND_TEXT := ["文字 Label", "矩形 ColorRect", "线段 Line2D", "圆 Line2D"]
+const VISUAL_PARENT_KEYS := ["map", "ball", "player", "screen"]
+const VISUAL_PARENT_TEXT := ["地图（世界坐标）", "球", "我", "屏幕 UI（CanvasLayer 60）"]
+const VISUAL_SET_KEYS := ["pos", "color", "text", "width", "visible", "scale", "rotate"]
+const VISUAL_SET_TEXT := ["位置 pos", "颜色 modulate/Color", "文字 text", "宽度 width", "可见 visible", "缩放 scale", "旋转 rotate"]
+const EFFECT_PHASES := [["on_create", "当创建"], ["on_frame", "每帧"], ["on_end", "结束时"], ["on_attack", "当我的扣球出球"], ["on_touch", "当球触球/被击中"], ["on_land", "当球落地"]]
+const EXPR_ALLOWED := ["ball", "player", "own", "other", "target", "delta", "Game", "LevelManager", "Vector2", "Color", "PI", "true", "false", "null", "randf", "randf_range", "randi_range", "abs", "absf", "min", "max", "minf", "maxf", "clamp", "clampf", "sqrt", "sin", "cos", "floor", "ceil", "round", "int", "float", "str", "and", "or", "not", "global_position", "velocity", "speed", "hit_times", "belonging", "is_service", "is_falled", "G", "resistance", "x", "y", "length", "normalized", "distance_to", "direction_to", "move_toward", "lerp", "move_dir", "disabled", "st_value", "color", "score", "id", "players", "map", "singal_target_score", "web_height", "state", "cur_level", "resource_name", "skill_cd", "wait_time", "r", "g", "b", "a", "atker", "is_local", "team", "other_team", "team_dir", "web_dis", "can_spike", "can_dash", "is_on_floor", "is_under_web", "target_position", "is_hit", "final_spike_force", "size", "is_physics_processing", "jump_force", "has", "find", "append", "is_empty", "y_dash_dir", "is_ball_in_team", "is_ball_in_area", "is_target_in", "servicer", "disable", "is_out", "is_in", "block_state", "is_servicer", "is_reaction_over", "ball_dis", "ball_h_dis", "ball_x_dis", "self_ground_size", "can_second_atk", "can_block_spike", "can_parry", "can_dive", "can_air_dig", "can_up_dash", "first_dig_player", "pass_ball_player", "target_team", "is_above_web", "ground_dis"]
 
 var _booted := false
 var _layer: CanvasLayer
@@ -815,6 +865,71 @@ func _var_name_safe(n: String) -> String:
 	return s
 
 
+func _strip_expr_strings(t: String) -> String:
+	var out := ""
+	var i := 0
+	var n := t.length()
+	while i < n:
+		var ch := t[i]
+		if ch == "\"" or ch == "'":
+			var q := ch
+			i += 1
+			while i < n:
+				if t[i] == "\\":
+					i += 2
+					continue
+				if t[i] == q:
+					i += 1
+					break
+				i += 1
+			out += "\"\""
+		else:
+			out += ch
+			i += 1
+	return out
+
+
+func _split_args(s: String) -> Array:
+	var out: Array = []
+	var cur := ""
+	var depth := 0
+	var i := 0
+	var n := s.length()
+	while i < n:
+		var ch := s[i]
+		if ch == "\"" or ch == "'":
+			var q := ch
+			cur += ch
+			i += 1
+			while i < n:
+				cur += s[i]
+				if s[i] == "\\" and i + 1 < n:
+					i += 1
+					cur += s[i]
+				elif s[i] == q:
+					i += 1
+					break
+				i += 1
+			continue
+		if ch in ["(", "[", "{"]:
+			depth += 1
+		elif ch in [")", "]", "}"]:
+			depth = max(0, depth - 1)
+		if ch == "," and depth == 0:
+			var item := cur.strip_edges()
+			if not item.is_empty():
+				out.append(item)
+			cur = ""
+			i += 1
+			continue
+		cur += ch
+		i += 1
+	var last := cur.strip_edges()
+	if not last.is_empty():
+		out.append(last)
+	return out
+
+
 func _expr_identifiers(t: String) -> Array:
 	var out: Array = []
 	var i := 0
@@ -854,8 +969,9 @@ func _expr_error(t: String) -> String:
 	var s := t.strip_edges()
 	if s.is_empty():
 		return "表达式不能为空"
+	var code := _strip_expr_strings(s)
 	var bal := 0
-	for ch in s:
+	for ch in code:
 		if ch == "(":
 			bal += 1
 		elif ch == ")":
@@ -864,20 +980,30 @@ func _expr_error(t: String) -> String:
 				return "表达式括号不匹配"
 	if bal != 0:
 		return "表达式括号不匹配"
-	if s.find(";") != -1 or s.find("\n") != -1:
+	var sq := 0
+	for ch in code:
+		if ch == "[":
+			sq += 1
+		elif ch == "]":
+			sq -= 1
+			if sq < 0:
+				return "表达式方括号不匹配"
+	if sq != 0:
+		return "表达式方括号不匹配"
+	if code.find(";") != -1 or code.find("\n") != -1:
 		return "表达式里不能有 ; 或换行"
-	for i in range(s.length()):
-		if s[i] == "=":
-			var prev := s[i - 1] if i > 0 else ""
-			var nxt := s[i + 1] if i + 1 < s.length() else ""
+	for i in range(code.length()):
+		if code[i] == "=":
+			var prev := code[i - 1] if i > 0 else ""
+			var nxt := code[i + 1] if i + 1 < code.length() else ""
 			if not (prev in ["<", ">", "!", "="] or nxt == "="):
-				return "表达式里不能有单独的 =（只写值；比较请用 >= <= == !=）"
+				return "表达式里不能有单独的 =（只写值；比较请用 >= <= == !=；赋值用「设置属性」积木）"
 	for bad in ["OS.", "OS ", "FileAccess", "DirAccess", "HTTP", "WebSocket", "Engine", "ClassDB", "load(", "preload(", "get_node", "find_child", "queue_free", "free(", "call(", "emit_signal", "get_tree", "rpc", "Net.", "Steam", "ProjectSettings", "ResourceLoader", "ResourceSaver", "JavaScriptBridge"]:
-		if s.find(bad) != -1:
+		if code.find(bad) != -1:
 			return "表达式里有禁止内容：" + bad
-	for ident in _expr_identifiers(s):
+	for ident in _expr_identifiers(code):
 		if not EXPR_ALLOWED.has(ident):
-			return "表达式里有不认识的词：%s（只允许 ball/player/own/other/target/delta、Game/LevelManager、$变量、Vector2、数学函数和已列出的属性）" % ident
+			return "表达式里有不认识的词：%s（可用 ball/player/own/other/target/delta、$变量、Vector2/Color、数学/字符串函数、and/or/not 和已列出的属性）" % ident
 	return ""
 
 
@@ -890,6 +1016,20 @@ func _expr_to_gd(t: String) -> String:
 	var n := s.length()
 	while i < n:
 		var ch := s[i]
+		if ch == "\"" or ch == "'":
+			var q := ch
+			out += ch
+			i += 1
+			while i < n:
+				out += s[i]
+				if s[i] == "\\" and i + 1 < n:
+					i += 1
+					out += s[i]
+				elif s[i] == q:
+					i += 1
+					break
+				i += 1
+			continue
 		if ch == "$":
 			var j := i + 1
 			while j < n and "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".contains(s[j]):
@@ -899,7 +1039,7 @@ func _expr_to_gd(t: String) -> String:
 				out += "$"
 				i += 1
 			else:
-				out += "float(_mm_vars.get(\"%s\", 0.0))" % _var_name_safe(nm)
+				out += "_mm_vars.get(\"%s\", 0)" % _var_name_safe(nm)
 				i = j
 		else:
 			out += ch
@@ -949,12 +1089,41 @@ func _remove_stmt_everywhere(sid: String) -> Dictionary:
 	for fx in effects:
 		if not (fx is Dictionary):
 			continue
-		for ph in ["on_create", "on_frame", "on_end"]:
+		for ph in ["on_create", "on_frame", "on_end", "on_attack", "on_touch", "on_land"]:
 			if fx.get(ph, []) is Array:
 				var r2 := _remove_stmt_recursive(fx[ph], sid)
 				if not r2.is_empty():
 					return r2
+	var fns: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+	for fn in fns:
+		if fn is Dictionary and fn.get("body", []) is Array:
+			var r3 := _remove_stmt_recursive(fn["body"], sid)
+			if not r3.is_empty():
+				return r3
 	return {}
+
+
+func _effect_param_names(efx: Dictionary) -> Array:
+	var out: Array = []
+	var raw := str(efx.get("params", ""))
+	for part in raw.split(","):
+		var nm := part.strip_edges()
+		if nm.is_empty():
+			continue
+		var re := RegEx.new()
+		re.compile("^[A-Za-z_][A-Za-z0-9_]*$")
+		if re.search(nm) == null:
+			continue
+		if not out.has(nm):
+			out.append(nm)
+	return out
+
+
+func _native_spec(key: String) -> Dictionary:
+	for a in NATIVE_ACTIONS:
+		if str(a.get("key", "")) == key:
+			return a
+	return NATIVE_ACTIONS[0]
 
 
 func _normalize_stmt(b: Dictionary) -> Dictionary:
@@ -1064,10 +1233,111 @@ func _normalize_stmt(b: Dictionary) -> Dictionary:
 				out["expr"] = "0"
 		"attach_fx":
 			out["opt"] = str(out.get("opt", ""))
-			out["target"] = "player" if str(out.get("target", "ball")) == "player" else "ball"
+			out["target"] = str(out.get("target", "ball"))
+			if not ATTACH_TARGET_KEYS.has(out["target"]):
+				out["target"] = "ball"
 			out["expr"] = str(out.get("expr", "3")).strip_edges()
 			if out["expr"].is_empty():
 				out["expr"] = "3"
+			out["args"] = str(out.get("args", "")).strip_edges()
+		"native":
+			out["opt"] = str(out.get("opt", "jump"))
+			var spec := _native_spec(out["opt"])
+			out["opt"] = str(spec.get("key", "jump"))
+			out["expr"] = str(out.get("expr", spec.get("expr", ""))).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = str(spec.get("expr", ""))
+			var types: Array = spec.get("types", [])
+			out["opt2"] = str(out.get("opt2", spec.get("default_type", "")))
+			if types.is_empty():
+				out["opt2"] = ""
+			elif not types.has(out["opt2"]):
+				out["opt2"] = str(spec.get("default_type", types[0]))
+		"native_ai":
+			out["opt"] = str(out.get("opt", "ai"))
+			if not NATIVE_AI_KEYS.has(out["opt"]):
+				out["opt"] = "ai"
+		"list_new":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+		"list_add":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+			out["expr"] = str(out.get("expr", "0")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "0"
+		"list_set":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+			out["expr"] = str(out.get("expr", "0")).strip_edges()
+			out["expr2"] = str(out.get("expr2", "0")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "0"
+			if out["expr2"].is_empty():
+				out["expr2"] = "0"
+		"list_remove":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+			out["expr"] = str(out.get("expr", "0")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "0"
+		"list_clear":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+		"list_foreach":
+			out["opt"] = _var_name_safe(str(out.get("opt", "list")))
+			out["opt2"] = _var_name_safe(str(out.get("opt2", "item")))
+			out["body"] = []
+			var arrf = b.get("body", [])
+			if arrf is Array:
+				for c in arrf:
+					if c is Dictionary:
+						var nbf := _normalize_stmt(c)
+						if not nbf.is_empty():
+							out["body"].append(nbf)
+		"obj_set":
+			out["opt"] = _var_name_safe(str(out.get("opt", "obj")))
+			out["target"] = str(out.get("target", "ball"))
+			if not OBJ_TARGET_KEYS.has(out["target"]):
+				out["target"] = "ball"
+		"call_fn":
+			out["opt"] = str(out.get("opt", ""))
+			out["args"] = str(out.get("args", "")).strip_edges()
+		"visual_create":
+			out["opt"] = _var_name_safe(str(out.get("opt", "v1")))
+			out["target"] = str(out.get("target", "map"))
+			if not VISUAL_PARENT_KEYS.has(out["target"]):
+				out["target"] = "map"
+			out["kind"] = str(out.get("kind", "text"))
+			if not VISUAL_KIND_KEYS.has(out["kind"]):
+				out["kind"] = "text"
+			out["text"] = str(out.get("text", "\"文字\"")).strip_edges()
+			if out["text"].is_empty():
+				out["text"] = "\"文字\""
+			out["color"] = str(out.get("color", "Color(\"#ffcc33\")")).strip_edges()
+			if out["color"].is_empty():
+				out["color"] = "Color(\"#ffcc33\")"
+			out["expr"] = str(out.get("expr", "Vector2(100, 100)")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "Vector2(100, 100)"
+			out["expr2"] = str(out.get("expr2", "Vector2(220, 40)")).strip_edges()
+			if out["expr2"].is_empty():
+				out["expr2"] = "Vector2(220, 40)"
+		"visual_set":
+			out["opt"] = _var_name_safe(str(out.get("opt", "v1")))
+			out["target"] = str(out.get("target", "pos"))
+			if not VISUAL_SET_KEYS.has(out["target"]):
+				out["target"] = "pos"
+			out["expr"] = str(out.get("expr", "Vector2(100, 100)")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "Vector2(100, 100)"
+		"visual_delete":
+			out["opt"] = _var_name_safe(str(out.get("opt", "v1")))
+			out["target"] = str(out.get("target", "one"))
+			if out["target"] != "all":
+				out["target"] = "one"
+		"audio":
+			out["expr"] = str(out.get("expr", "\"builtin:ice\"")).strip_edges()
+			if out["expr"].is_empty():
+				out["expr"] = "\"builtin:ice\""
+			out["expr2"] = str(out.get("expr2", "1.0")).strip_edges()
+			if out["expr2"].is_empty():
+				out["expr2"] = "1.0"
 		"effect":
 			var act2 := str(out.get("action", ""))
 			if not EFFECT_SPEC.has(act2):
@@ -1123,18 +1393,18 @@ func _normalize_project(p: Dictionary) -> void:
 		_assign_mm_ids(hat2)
 		scripts.append(hat2)
 	p["scripts"] = scripts
-	# 自定义效果
+	# 自定义效果（6 个阶段 + 参数）
 	var effs: Array = []
 	var raw_fx: Array = p.get("effects", []) if p.get("effects", []) is Array else []
 	for e in raw_fx:
 		if not e is Dictionary:
 			continue
-		var fx := {"id": str(e.get("id", "")), "name": str(e.get("name", "新效果")), "duration": str(e.get("duration", "3")).strip_edges(), "on_create": [], "on_frame": [], "on_end": []}
+		var fx := {"id": str(e.get("id", "")), "name": str(e.get("name", "新效果")), "duration": str(e.get("duration", "3")).strip_edges(), "params": str(e.get("params", "")), "on_create": [], "on_frame": [], "on_end": [], "on_attack": [], "on_touch": [], "on_land": []}
 		if fx["id"].is_empty():
 			fx["id"] = _next_mm_id("fx")
 		if fx["duration"].is_empty():
 			fx["duration"] = "3"
-		for ph in ["on_create", "on_frame", "on_end"]:
+		for ph in ["on_create", "on_frame", "on_end", "on_attack", "on_touch", "on_land"]:
 			var arr = e.get(ph, [])
 			if arr is Array:
 				for b in arr:
@@ -1144,6 +1414,26 @@ func _normalize_project(p: Dictionary) -> void:
 							fx[ph].append(nb4)
 		effs.append(fx)
 	p["effects"] = effs
+	# 自定义积木函数
+	var fns: Array = []
+	var raw_fn: Array = p.get("functions", []) if p.get("functions", []) is Array else []
+	for f in raw_fn:
+		if not f is Dictionary:
+			continue
+		var fn := {"id": str(f.get("id", "")), "name": str(f.get("name", "我的函数")), "params": str(f.get("params", "")), "body": []}
+		if fn["id"].is_empty():
+			fn["id"] = _next_mm_id("fn")
+		if fn["name"].strip_edges().is_empty():
+			fn["name"] = "我的函数"
+		var arrb = f.get("body", [])
+		if arrb is Array:
+			for b in arrb:
+				if b is Dictionary:
+					var nb5 := _normalize_stmt(b)
+					if not nb5.is_empty():
+						fn["body"].append(nb5)
+		fns.append(fn)
+	p["functions"] = fns
 
 
 func _count_mm_stmts(stmts: Array) -> int:
@@ -1173,13 +1463,27 @@ func _find_stmt_in_list(lst: Array, sid: String) -> Dictionary:
 	return {}
 
 
+func _find_function(fid: String) -> Dictionary:
+	var fns: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+	for f in fns:
+		if f is Dictionary and str(f.get("id", "")) == fid:
+			return f
+	return {}
+
+
 func _stack_list_for(scripts: Array, ref: Dictionary) -> Array:
 	var lst: Array = []
-	if str(ref.get("scope", "")) == "effect":
+	var scope := str(ref.get("scope", ""))
+	if scope == "effect":
 		var fx := _find_effect(str(ref.get("eid", "")))
 		if fx.is_empty():
 			return []
 		lst = fx.get(str(ref.get("phase", "on_frame")), [])
+	elif scope == "func":
+		var fn := _find_function(str(ref.get("fid", "")))
+		if fn.is_empty():
+			return []
+		lst = fn.get("body", [])
 	else:
 		var hat := _find_hat(scripts, str(ref.get("hat", "")))
 		if hat.is_empty():
@@ -1200,12 +1504,11 @@ func _stack_list_for(scripts: Array, ref: Dictionary) -> Array:
 
 
 func _get_stmt_by_ref(ref: Dictionary) -> Dictionary:
-	var scripts: Array = _project.get("scripts", [])
+	var scripts: Array = _project.get("scripts", []) if _project.get("scripts", []) is Array else []
 	var lst := _stack_list_for(scripts, ref)
 	if lst.is_empty():
 		return {}
 	return _find_stmt_in_list(lst, str(ref.get("id", "")))
-
 
 func _remove_stmt_recursive(lst: Array, sid: String) -> Dictionary:
 	for i in range(lst.size()):
@@ -1433,7 +1736,27 @@ func _build_blocks(body: VBoxContainer) -> void:
 	_palette_chip(pv, "施加力（方向/力度/时间）", {"kind": "stmt_new", "stmt": {"type": "force", "opt": "ball", "expr": "ball.global_position.direction_to(player.global_position)", "expr2": "1000000", "expr3": "1"}}, Color(0.2, 0.65, 0.62), "给球或自己加力，方向是 Vector2 表达式")
 	_palette_chip(pv, "设置变量 $x = 值", {"kind": "stmt_new", "stmt": {"type": "var_set", "opt": "x", "expr": "0"}}, Color(0.2, 0.65, 0.62), "用 $变量名 引用，如 $x + 1；每个事件/效果各有自己的变量")
 	_palette_chip(pv, "变量 $x 增加", {"kind": "stmt_new", "stmt": {"type": "var_add", "opt": "x", "expr": "1"}}, Color(0.2, 0.65, 0.62))
-	_palette_chip(pv, "挂载自定义效果（到球/我）", {"kind": "stmt_new", "stmt": {"type": "attach_fx", "opt": "", "target": "ball", "expr": "3"}}, Color(0.15, 0.75, 0.65), "先在上方「自定义效果」里新建效果，再用这块挂上去并设持续时间")
+	_palette_chip(pv, "挂载自定义效果（球/我/对方/队伍）", {"kind": "stmt_new", "stmt": {"type": "attach_fx", "opt": "", "target": "ball", "expr": "3", "args": ""}}, Color(0.15, 0.75, 0.65), "先在上方「自定义效果」里新建效果，再用这块挂上去并设持续时间、参数")
+	# 原生动作 / AI
+	pv.add_child(_label("▸ 原生动作 / AI（4.1）", 13, Color(1.0, 0.75, 0.55)))
+	_palette_chip(pv, "原生动作（跳/扣/接/冲刺/移动…）", {"kind": "stmt_new", "stmt": {"type": "native", "opt": "jump", "opt2": "", "expr": "player.jump_force"}}, Color(0.85, 0.55, 0.3), "点积木上的下拉可选：jump/dash/atk_rpc/dig_rpc/high_atk/AI_atk/AI_dig/AI_block/move 等；调用游戏 ActionNode 原生方法")
+	_palette_chip(pv, "沿用原生 AI（super.xxx）", {"kind": "stmt_new", "stmt": {"type": "native_ai", "opt": "ai"}}, Color(0.8, 0.6, 0.35), "在 AI 事件/自定义 AI 里调用超类原生逻辑：ai()/AI()/first_dig()/service()/second_ball()/enemy_third()/AI_atk()/AI_dig()/AI_block()/high_atk()")
+	# 数据 / 对象 / 自定义函数
+	pv.add_child(_label("▸ 数据（列表 / 对象引用 / 自定义函数）", 13, Color(0.65, 0.85, 1.0)))
+	_palette_chip(pv, "新建列表 $list = []", {"kind": "stmt_new", "stmt": {"type": "list_new", "opt": "list"}}, Color(0.3, 0.55, 0.8), "列表存在变量里，用 $list 引用；$list[0]、$list.size()")
+	_palette_chip(pv, "列表添加 $list 加入", {"kind": "stmt_new", "stmt": {"type": "list_add", "opt": "list", "expr": "ball.hit_times"}}, Color(0.3, 0.55, 0.8))
+	_palette_chip(pv, "列表设第 N 项 = 值", {"kind": "stmt_new", "stmt": {"type": "list_set", "opt": "list", "expr": "0", "expr2": "0"}}, Color(0.3, 0.55, 0.8))
+	_palette_chip(pv, "列表删除第 N 项", {"kind": "stmt_new", "stmt": {"type": "list_remove", "opt": "list", "expr": "0"}}, Color(0.3, 0.55, 0.8))
+	_palette_chip(pv, "清空列表", {"kind": "stmt_new", "stmt": {"type": "list_clear", "opt": "list"}}, Color(0.3, 0.55, 0.8))
+	_palette_chip(pv, "遍历列表（每项存入 $item）", {"kind": "stmt_new", "stmt": {"type": "list_foreach", "opt": "list", "opt2": "item", "body": []}}, Color(0.3, 0.55, 0.8), "把列表每一项依次放进 $item，再执行里面嵌套的积木")
+	_palette_chip(pv, "设置对象变量 $obj = 球/我/对方/…", {"kind": "stmt_new", "stmt": {"type": "obj_set", "opt": "obj", "target": "ball"}}, Color(0.35, 0.6, 0.85), "把 球/我/对方球员/我方队伍/对方队伍/关卡/效果目标 存进变量；用 $obj.global_position 等访问")
+	_palette_chip(pv, "调用自定义函数（带参数）", {"kind": "stmt_new", "stmt": {"type": "call_fn", "opt": "", "args": ""}}, Color(0.45, 0.55, 0.95), "先在画布上方「自定义函数」里新建；参数用逗号分隔表达式")
+	# 视觉 / 音频
+	pv.add_child(_label("▸ 视觉 / 音频（4.1）", 13, Color(0.9, 0.65, 1.0)))
+	_palette_chip(pv, "创建视觉节点（文字/矩形/线/圆）", {"kind": "stmt_new", "stmt": {"type": "visual_create", "opt": "v1", "kind": "text", "target": "map", "text": "\"文字\"", "color": "Color(\"#ffcc33\")", "expr": "Vector2(100, 100)", "expr2": "Vector2(220, 40)"}}, Color(0.65, 0.45, 0.85), "创建 Label/ColorRect/Line2D，存进变量 $v1；父级可选 地图/球/我/屏幕 UI")
+	_palette_chip(pv, "修改视觉节点（位置/颜色/文字/宽度/可见…）", {"kind": "stmt_new", "stmt": {"type": "visual_set", "opt": "v1", "target": "pos", "expr": "Vector2(100, 100)"}}, Color(0.65, 0.45, 0.85))
+	_palette_chip(pv, "删除视觉节点", {"kind": "stmt_new", "stmt": {"type": "visual_delete", "opt": "v1", "target": "one"}}, Color(0.65, 0.45, 0.85))
+	_palette_chip(pv, "播放音频 / 音效", {"kind": "stmt_new", "stmt": {"type": "audio", "expr": "\"builtin:ice\"", "expr2": "1.0"}}, Color(0.7, 0.45, 0.9), "路径写字符串：内置音效用 \"builtin:ice\" 等（hunter/claw/eater/builder/ice/shooter/shootered）；自定义音频用 \"res://...\" 或 \"user://...\"（ogg/mp3/wav）")
 	# 条件
 	pv.add_child(_label("▸ 条件（拖到 如果/直到 的绿色槽）", 13, Color(0.55, 0.95, 0.65)))
 	for i in range(COND_KEYS.size()):
@@ -1523,9 +1846,24 @@ func _populate_canvas() -> void:
 	if str(_mm_active_stack.get("scope", "")) == "effect":
 		var afx := _find_effect(str(_mm_active_stack.get("eid", "")))
 		active_desc = "自定义效果：" + str(afx.get("name", "效果")) + "（" + str(_mm_active_stack.get("phase", "on_frame")) + "）"
+	elif str(_mm_active_stack.get("scope", "")) == "func":
+		var afn := _find_function(str(_mm_active_stack.get("fid", "")))
+		active_desc = "自定义函数：" + str(afn.get("name", "函数"))
 	_mm_canvas.add_child(_label("画布 —— 当前点击添加：%s。把左侧积木拖到任意积木栈；拖 ⠿ 移动/嵌套；点绿色条件块改条件。" % active_desc, 13, Color(0.75, 0.82, 0.92), true))
+	# 自定义函数区
+	_mm_canvas.add_child(_label("自定义函数（4.1·带参数）—— 新建后在这里写积木；事件里用「调用自定义函数」并传参；函数内用 $参数名 取值，可调用原生动作/列表/视觉/音频。", 12, Color(0.7, 0.85, 1.0), true))
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 8)
+	_mm_canvas.add_child(fh)
+	fh.add_child(_btn("＋ 新建函数", _add_func, 100, 32, 13))
+	var funcs: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+	if funcs.is_empty():
+		fh.add_child(_label("还没有自定义函数：点「＋ 新建函数」，参数写 a,b；例如做一个「加力拉球」函数，在多个事件里复用。", 11, Color(0.65, 0.78, 0.9), true))
+	for fn in funcs:
+		if fn is Dictionary:
+			_mm_canvas.add_child(_build_func_panel(fn))
 	# 自定义效果区
-	_mm_canvas.add_child(_label("自定义效果（原语层·新效果出生地）—— 新建后在「每帧」里拖原语积木；再到事件里用「挂载自定义效果」挂到球/我。自由变量用 $x。", 12, Color(0.55, 0.95, 0.9), true))
+	_mm_canvas.add_child(_label("自定义效果（4.1·参数 + 6 个回调）—— 新建后在「每帧/当创建/结束时/当我的扣球出球/当球触球/当球落地」里拖原语积木；参数在挂载时传入，用 $参数名 引用；事件里用「挂载自定义效果」挂到球/我/对方/队伍。", 12, Color(0.55, 0.95, 0.9), true))
 	var eh := HBoxContainer.new()
 	eh.add_theme_constant_override("separation", 8)
 	_mm_canvas.add_child(eh)
@@ -1659,7 +1997,7 @@ func _child_ref(ref: Dictionary, branch: String) -> Dictionary:
 	var np: Array = (ref.get("path", []) as Array).duplicate() if ref.get("path", []) is Array else []
 	np.append(str(ref.get("id", "")))
 	np.append(branch)
-	return {"scope": str(ref.get("scope", "")), "hat": str(ref.get("hat", "")), "eid": str(ref.get("eid", "")), "phase": str(ref.get("phase", "")), "path": np}
+	return {"scope": str(ref.get("scope", "")), "hat": str(ref.get("hat", "")), "eid": str(ref.get("eid", "")), "phase": str(ref.get("phase", "")), "fid": str(ref.get("fid", "")), "path": np}
 
 
 func _expr_edit(value: String, ref: Dictionary, field: String, w: float = 110.0, ph: String = "表达式") -> LineEdit:
@@ -1671,13 +2009,19 @@ func _expr_edit(value: String, ref: Dictionary, field: String, w: float = 110.0,
 
 
 func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
-	var ref := {"scope": str(stack_ref.get("scope", "")), "hat": str(stack_ref.get("hat", "")), "eid": str(stack_ref.get("eid", "")), "phase": str(stack_ref.get("phase", "")), "path": (stack_ref.get("path", []) as Array).duplicate() if stack_ref.get("path", []) is Array else [], "id": str(st.get("id", ""))}
+	var ref := {"scope": str(stack_ref.get("scope", "")), "hat": str(stack_ref.get("hat", "")), "eid": str(stack_ref.get("eid", "")), "phase": str(stack_ref.get("phase", "")), "fid": str(stack_ref.get("fid", "")), "path": (stack_ref.get("path", []) as Array).duplicate() if stack_ref.get("path", []) is Array else [], "id": str(st.get("id", ""))}
 	var t := str(st.get("type", "effect"))
 	var col := Color(0.3, 0.5, 0.75)
 	if t in ["if", "repeat", "repeat_until", "wait", "if_expr"]:
 		col = Color(0.55, 0.42, 0.82)
 	elif t in ["set_prop", "force", "var_set", "var_add", "attach_fx"]:
 		col = Color(0.2, 0.65, 0.62)
+	elif t in ["native", "native_ai"]:
+		col = Color(0.85, 0.55, 0.3)
+	elif t in ["list_new", "list_add", "list_set", "list_remove", "list_clear", "list_foreach", "obj_set", "call_fn"]:
+		col = Color(0.3, 0.55, 0.85)
+	elif t in ["visual_create", "visual_set", "visual_delete", "audio"]:
+		col = Color(0.65, 0.45, 0.85)
 	elif t == "effect":
 		col = _effect_color(str(st.get("action", "")))
 	var panel := DropRow.new()
@@ -1710,6 +2054,20 @@ func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
 		"var_set": drag_label = "设置变量"
 		"var_add": drag_label = "变量增加"
 		"attach_fx": drag_label = "挂载自定义效果"
+		"native": drag_label = "原生动作"
+		"native_ai": drag_label = "沿用原生 AI"
+		"list_new": drag_label = "新建列表"
+		"list_add": drag_label = "列表添加"
+		"list_set": drag_label = "列表设值"
+		"list_remove": drag_label = "列表删除"
+		"list_clear": drag_label = "清空列表"
+		"list_foreach": drag_label = "遍历列表"
+		"obj_set": drag_label = "设置对象变量"
+		"call_fn": drag_label = "调用自定义函数"
+		"visual_create": drag_label = "创建视觉节点"
+		"visual_set": drag_label = "修改视觉节点"
+		"visual_delete": drag_label = "删除视觉节点"
+		"audio": drag_label = "播放音频"
 		"effect": drag_label = str(EFFECT_SPEC.get(str(st.get("action", "")), {}).get("text", "效果"))
 	h.add_child(_drag_handle({"kind": "stmt_move", "id": ref["id"], "label": drag_label, "color": col}))
 	match t:
@@ -1830,14 +2188,241 @@ func _build_stmt(st: Dictionary, stack_ref: Dictionary) -> Control:
 			var to := OptionButton.new()
 			to.focus_mode = Control.FOCUS_NONE
 			to.add_theme_font_size_override("font_size", 13)
-			to.add_item("球")
-			to.add_item("我")
-			to.selected = 1 if str(st.get("target", "ball")) == "player" else 0
-			to.item_selected.connect(_on_stmt_opt_changed.bind(ref, ["ball", "player"], "target"))
+			for tt in ATTACH_TARGET_TEXT:
+				to.add_item(str(tt))
+			to.selected = max(0, ATTACH_TARGET_KEYS.find(str(st.get("target", "ball"))))
+			to.item_selected.connect(_on_stmt_opt_changed.bind(ref, ATTACH_TARGET_KEYS, "target"))
 			h.add_child(to)
 			h.add_child(_label("持续", 13, Color(0.92, 0.96, 1.0)))
 			h.add_child(_expr_edit(str(st.get("expr", "3")), ref, "expr", 48.0, "秒"))
 			h.add_child(_label("秒", 13, Color(0.92, 0.96, 1.0)))
+			h.add_child(_label("参数", 12, Color(0.85, 0.9, 0.98)))
+			var ae := _expr_edit(str(st.get("args", "")), ref, "args", 70.0, "逗号分隔表达式")
+			ae.tooltip_text = "按效果参数顺序传值，逗号分隔；如 800, 0.9；参数可为空"
+			h.add_child(ae)
+			h.add_child(_del_btn(ref))
+		"native":
+			h.add_child(_label("原生动作", 13, Color(1.0, 0.9, 0.75)))
+			var spec_n := _native_spec(str(st.get("opt", "jump")))
+			var na := OptionButton.new()
+			na.focus_mode = Control.FOCUS_NONE
+			na.add_theme_font_size_override("font_size", 12)
+			var nkeys: Array = []
+			for a in NATIVE_ACTIONS:
+				nkeys.append(str(a.get("key", "")))
+				na.add_item(str(a.get("text", "")))
+			na.selected = max(0, nkeys.find(str(spec_n.get("key", "jump"))))
+			na.item_selected.connect(_on_native_action_changed.bind(ref))
+			h.add_child(na)
+			var ntypes: Array = spec_n.get("types", [])
+			if not ntypes.is_empty():
+				var tb := OptionButton.new()
+				tb.focus_mode = Control.FOCUS_NONE
+				tb.add_theme_font_size_override("font_size", 12)
+				for ty in ntypes:
+					tb.add_item(str(ty))
+				tb.selected = max(0, ntypes.find(str(st.get("opt2", spec_n.get("default_type", ntypes[0])))))
+				tb.item_selected.connect(_on_stmt_opt_changed.bind(ref, ntypes, "opt2"))
+				h.add_child(tb)
+			if not str(spec_n.get("expr", "")).is_empty():
+				h.add_child(_label("值", 12, Color(0.85, 0.9, 0.98)))
+				h.add_child(_expr_edit(str(st.get("expr", spec_n.get("expr", ""))), ref, "expr", 120.0, "表达式"))
+			var spn := Control.new()
+			spn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spn)
+			h.add_child(_del_btn(ref))
+		"native_ai":
+			h.add_child(_label("沿用原生 AI", 13, Color(1.0, 0.9, 0.75)))
+			var ai_opt := OptionButton.new()
+			ai_opt.focus_mode = Control.FOCUS_NONE
+			ai_opt.add_theme_font_size_override("font_size", 13)
+			for at in NATIVE_AI_TEXT:
+				ai_opt.add_item(str(at))
+			ai_opt.selected = max(0, NATIVE_AI_KEYS.find(str(st.get("opt", "ai"))))
+			ai_opt.tooltip_text = "调用超类 super.<方法>()；在 AI 事件里保留原生行为"
+			ai_opt.item_selected.connect(_on_stmt_opt_changed.bind(ref, NATIVE_AI_KEYS, "opt"))
+			h.add_child(ai_opt)
+			var spa := Control.new()
+			spa.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spa)
+			h.add_child(_del_btn(ref))
+		"list_new", "list_clear":
+			h.add_child(_label("新建列表" if t == "list_new" else "清空列表", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "list")), ref, "opt", 80.0, "列表名"))
+			var spl := Control.new()
+			spl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spl)
+			h.add_child(_del_btn(ref))
+		"list_add":
+			h.add_child(_label("列表", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "list")), ref, "opt", 70.0, "列表名"))
+			h.add_child(_label("添加", 13, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("expr", "0")), ref, "expr", 150.0, "值表达式"))
+			var spl2 := Control.new()
+			spl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spl2)
+			h.add_child(_del_btn(ref))
+		"list_set":
+			h.add_child(_label("列表", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "list")), ref, "opt", 64.0, "列表名"))
+			h.add_child(_label("第", 12, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("expr", "0")), ref, "expr", 42.0, "下标"))
+			h.add_child(_label("项 =", 12, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("expr2", "0")), ref, "expr2", 100.0, "值表达式"))
+			var spl3 := Control.new()
+			spl3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spl3)
+			h.add_child(_del_btn(ref))
+		"list_remove":
+			h.add_child(_label("列表", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "list")), ref, "opt", 64.0, "列表名"))
+			h.add_child(_label("删除第", 12, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("expr", "0")), ref, "expr", 42.0, "下标"))
+			h.add_child(_label("项", 12, Color(0.92, 0.96, 1.0)))
+			var spl4 := Control.new()
+			spl4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spl4)
+			h.add_child(_del_btn(ref))
+		"list_foreach":
+			h.add_child(_label("遍历列表", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "list")), ref, "opt", 70.0, "列表名"))
+			h.add_child(_label("每项存入 $", 12, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt2", "item")), ref, "opt2", 60.0, "变量名"))
+			var spf := Control.new()
+			spf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spf)
+			h.add_child(_del_btn(ref))
+			v.add_child(_c_body(_child_ref(ref, "body"), st.get("body", []), "拖积木到这里（列表循环体）"))
+		"obj_set":
+			h.add_child(_label("变量", 13, Color(0.85, 0.93, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "obj")), ref, "opt", 56.0, "变量名"))
+			h.add_child(_label("= 对象", 13, Color(0.92, 0.96, 1.0)))
+			var oo := OptionButton.new()
+			oo.focus_mode = Control.FOCUS_NONE
+			oo.add_theme_font_size_override("font_size", 12)
+			for ot in OBJ_TARGET_TEXT:
+				oo.add_item(str(ot))
+			oo.selected = max(0, OBJ_TARGET_KEYS.find(str(st.get("target", "ball"))))
+			oo.item_selected.connect(_on_stmt_opt_changed.bind(ref, OBJ_TARGET_KEYS, "target"))
+			h.add_child(oo)
+			var spo := Control.new()
+			spo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spo)
+			h.add_child(_del_btn(ref))
+		"call_fn":
+			h.add_child(_label("调用函数", 13, Color(0.82, 0.88, 1.0)))
+			var fns: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+			var fids: Array = []
+			var fo2 := OptionButton.new()
+			fo2.focus_mode = Control.FOCUS_NONE
+			fo2.add_theme_font_size_override("font_size", 12)
+			for fnn in fns:
+				if fnn is Dictionary:
+					fids.append(str(fnn.get("id", "")))
+					fo2.add_item(str(fnn.get("name", "函数")))
+			if fids.is_empty():
+				fo2.add_item("（先在上方新建函数）")
+				fids.append("")
+			elif not fids.has(str(st.get("opt", ""))):
+				st["opt"] = fids[0]
+			fo2.selected = max(0, fids.find(str(st.get("opt", ""))))
+			fo2.item_selected.connect(_on_stmt_opt_changed.bind(ref, fids, "opt"))
+			h.add_child(fo2)
+			h.add_child(_label("参数", 12, Color(0.85, 0.9, 0.98)))
+			var fae := _expr_edit(str(st.get("args", "")), ref, "args", 120.0, "逗号分隔表达式")
+			fae.tooltip_text = "按函数参数顺序传值，逗号分隔；如 10, ball.velocity.x"
+			h.add_child(fae)
+			var spcf := Control.new()
+			spcf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spcf)
+			h.add_child(_del_btn(ref))
+		"visual_create":
+			h.add_child(_label("创建视觉", 13, Color(0.93, 0.82, 1.0)))
+			var vk := OptionButton.new()
+			vk.focus_mode = Control.FOCUS_NONE
+			vk.add_theme_font_size_override("font_size", 12)
+			for kt in VISUAL_KIND_TEXT:
+				vk.add_item(str(kt))
+			vk.selected = max(0, VISUAL_KIND_KEYS.find(str(st.get("kind", "text"))))
+			vk.item_selected.connect(_on_stmt_opt_changed.bind(ref, VISUAL_KIND_KEYS, "kind"))
+			h.add_child(vk)
+			h.add_child(_label("变量", 12, Color(0.92, 0.96, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "v1")), ref, "opt", 48.0, "变量名"))
+			h.add_child(_label("父级", 12, Color(0.92, 0.96, 1.0)))
+			var vp := OptionButton.new()
+			vp.focus_mode = Control.FOCUS_NONE
+			vp.add_theme_font_size_override("font_size", 12)
+			for pt2 in VISUAL_PARENT_TEXT:
+				vp.add_item(str(pt2))
+			vp.selected = max(0, VISUAL_PARENT_KEYS.find(str(st.get("target", "map"))))
+			vp.item_selected.connect(_on_stmt_opt_changed.bind(ref, VISUAL_PARENT_KEYS, "target"))
+			h.add_child(vp)
+			var spvc := Control.new()
+			spvc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spvc)
+			h.add_child(_del_btn(ref))
+			var h2a := HBoxContainer.new()
+			h2a.add_theme_constant_override("separation", 5)
+			h2a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(h2a)
+			h2a.add_child(_label("内容", 11, Color(0.85, 0.9, 0.98)))
+			h2a.add_child(_expr_edit(str(st.get("text", "\"文字\"")), ref, "text", 120.0, "\"文字\""))
+			h2a.add_child(_label("色", 11, Color(0.85, 0.9, 0.98)))
+			h2a.add_child(_expr_edit(str(st.get("color", "Color(\"#ffcc33\")")), ref, "color", 100.0, "Color(\"#rrggbb\")"))
+			h2a.add_child(_label("位", 11, Color(0.85, 0.9, 0.98)))
+			h2a.add_child(_expr_edit(str(st.get("expr", "Vector2(100, 100)")), ref, "expr", 105.0, "Vector2"))
+			h2a.add_child(_label("大", 11, Color(0.85, 0.9, 0.98)))
+			h2a.add_child(_expr_edit(str(st.get("expr2", "Vector2(220, 40)")), ref, "expr2", 80.0, "Vector2"))
+		"visual_set":
+			h.add_child(_label("修改视觉", 13, Color(0.93, 0.82, 1.0)))
+			h.add_child(_expr_edit(str(st.get("opt", "v1")), ref, "opt", 56.0, "变量名"))
+			var vs := OptionButton.new()
+			vs.focus_mode = Control.FOCUS_NONE
+			vs.add_theme_font_size_override("font_size", 12)
+			for stt in VISUAL_SET_TEXT:
+				vs.add_item(str(stt))
+			vs.selected = max(0, VISUAL_SET_KEYS.find(str(st.get("target", "pos"))))
+			vs.item_selected.connect(_on_stmt_opt_changed.bind(ref, VISUAL_SET_KEYS, "target"))
+			h.add_child(vs)
+			var spvs := Control.new()
+			spvs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spvs)
+			h.add_child(_del_btn(ref))
+			var h2b := HBoxContainer.new()
+			h2b.add_theme_constant_override("separation", 5)
+			h2b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(h2b)
+			h2b.add_child(_label("新值", 11, Color(0.85, 0.9, 0.98)))
+			h2b.add_child(_expr_edit(str(st.get("expr", "Vector2(100, 100)")), ref, "expr", 260.0, "Vector2/Color/\"文字\"/数字"))
+			h2b.add_child(_label("文字用 \"...\"；颜色用 Color(\"#rrggbb\")", 11, Color(0.65, 0.72, 0.82)))
+		"visual_delete":
+			h.add_child(_label("删除视觉", 13, Color(0.93, 0.82, 1.0)))
+			var vd := OptionButton.new()
+			vd.focus_mode = Control.FOCUS_NONE
+			vd.add_theme_font_size_override("font_size", 12)
+			vd.add_item("这个节点")
+			vd.add_item("本效果/事件创建的全部")
+			var vdk := ["one", "all"]
+			vd.selected = 1 if str(st.get("target", "one")) == "all" else 0
+			vd.item_selected.connect(_on_stmt_opt_changed.bind(ref, vdk, "target"))
+			h.add_child(vd)
+			h.add_child(_label("变量", 12, Color(0.92, 0.96, 1.0)))
+			var vde := _expr_edit(str(st.get("opt", "v1")), ref, "opt", 56.0, "变量名")
+			h.add_child(vde)
+			var spvd := Control.new()
+			spvd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spvd)
+			h.add_child(_del_btn(ref))
+		"audio":
+			h.add_child(_label("播放音频", 13, Color(0.93, 0.82, 1.0)))
+			var aue := _expr_edit(str(st.get("expr", "\"builtin:ice\"")), ref, "expr", 190.0, "\"builtin:ice\" 或 \"res://...\"")
+			aue.tooltip_text = "字符串表达式：内置音效 \"builtin:hunter/claw/eater/builder/ice/shooter/shootered\"；自定义音频 \"res://...\" 或 \"user://...\" (.ogg/.mp3/.wav)"
+			h.add_child(aue)
+			h.add_child(_label("音量", 12, Color(0.85, 0.9, 0.98)))
+			h.add_child(_expr_edit(str(st.get("expr2", "1.0")), ref, "expr2", 42.0, "1.0"))
+			var spau := Control.new()
+			spau.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(spau)
 			h.add_child(_del_btn(ref))
 		_:
 			var act := str(st.get("action", "set_score"))
@@ -1881,6 +2466,17 @@ func _on_stmt_opt_changed(sel: int, ref: Dictionary, keys: Array, field: String)
 		st[field] = str(keys[sel])
 
 
+func _on_native_action_changed(sel: int, ref: Dictionary) -> void:
+	var st := _get_stmt_by_ref(ref)
+	if st.is_empty():
+		return
+	var spec: Dictionary = NATIVE_ACTIONS[clampi(sel, 0, NATIVE_ACTIONS.size() - 1)]
+	st["opt"] = str(spec.get("key", "jump"))
+	st["opt2"] = str(spec.get("default_type", ""))
+	st["expr"] = str(spec.get("expr", ""))
+	call_deferred("_refresh_workspace")
+
+
 func _on_effect_text_changed(txt: String, eid: String, field: String) -> void:
 	var fx := _find_effect(eid)
 	if fx.is_empty():
@@ -1893,7 +2489,7 @@ func _add_effect() -> void:
 	if not _project.has("effects") or not (_project.get("effects", []) is Array):
 		_project["effects"] = effects
 	var n := effects.size() + 1
-	var fx := {"id": _next_mm_id("fx"), "name": "新效果%d" % n, "duration": "3", "on_create": [], "on_frame": [], "on_end": []}
+	var fx := {"id": _next_mm_id("fx"), "name": "新效果%d" % n, "duration": "3", "params": "", "on_create": [], "on_frame": [], "on_end": [], "on_attack": [], "on_touch": [], "on_land": []}
 	effects.append(fx)
 	_project["effects"] = effects
 	_mm_active_stack = {"scope": "effect", "eid": str(fx["id"]), "phase": "on_frame", "path": []}
@@ -1948,18 +2544,101 @@ func _build_effect_panel(efx: Dictionary) -> Control:
 	de.text_changed.connect(_on_effect_text_changed.bind(eid, "duration"))
 	h.add_child(de)
 	h.add_child(_label("秒", 12, Color(0.85, 0.95, 0.95)))
+	h.add_child(_label("参数", 12, Color(0.85, 0.95, 0.95)))
+	var pe := _line(str(efx.get("params", "")), "power,factor")
+	pe.custom_minimum_size = Vector2(90, 30)
+	pe.add_theme_font_size_override("font_size", 12)
+	pe.tooltip_text = "参数名用逗号分隔（如 power,factor）；挂载时按顺序传值，效果里用 $power / $factor 引用"
+	pe.text_changed.connect(_on_effect_text_changed.bind(eid, "params"))
+	h.add_child(pe)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(sp)
 	h.add_child(_btn("设为当前", _set_active_effect_stack.bind(eid, "on_frame"), 78, 28, 12))
 	h.add_child(_btn("删除效果", _delete_effect.bind(eid), 78, 28, 12))
-	v.add_child(_label("原语层新效果：挂在球/我上，持续 N 秒；可用 ball/player/own/other/target/delta 和 $变量；这里只放原语积木（设置属性/施加力/变量/如果表达式/重复/等待），预设效果请放事件帽子。", 11, Color(0.68, 0.85, 0.85), true))
-	var phases := [["on_create", "当创建"], ["on_frame", "每帧"], ["on_end", "结束时"]]
-	for ph in phases:
+	v.add_child(_label("效果内可用：ball/player/own/other/target/delta、$变量、$参数名；可用原语：设置属性/施加力/变量/列表/对象/如果表达式/重复/等待/视觉/音频。参数由「挂载自定义效果」的“参数”输入按顺序传入。", 11, Color(0.68, 0.85, 0.85), true))
+	for ph in EFFECT_PHASES:
 		var pl := _label(str(ph[1]), 12, Color(0.75, 0.98, 0.9))
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(pl)
 		v.add_child(_c_body({"scope": "effect", "eid": eid, "phase": str(ph[0]), "path": []}, efx.get(ph[0], []), "拖原语积木到这里（%s）" % str(ph[1])))
+	return panel
+
+
+func _add_func() -> void:
+	var funcs: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+	if not _project.has("functions") or not (_project.get("functions", []) is Array):
+		_project["functions"] = funcs
+	var n := funcs.size() + 1
+	var fn := {"id": _next_mm_id("fn"), "name": "我的函数%d" % n, "params": "a,b", "body": []}
+	funcs.append(fn)
+	_project["functions"] = funcs
+	_mm_active_stack = {"scope": "func", "fid": str(fn["id"]), "path": []}
+	_save_project()
+	_refresh_workspace()
+	_set_status("已新建自定义函数「%s」：在函数体里写积木，$a/$b 是参数；到事件里点「调用自定义函数」" % fn["name"], Color(0.65, 0.85, 1.0))
+
+
+func _delete_func(fid: String) -> void:
+	var funcs: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+	for i in range(funcs.size()):
+		if funcs[i] is Dictionary and str(funcs[i].get("id", "")) == fid:
+			funcs.remove_at(i)
+			break
+	_project["functions"] = funcs
+	if _mm_active_stack is Dictionary and str(_mm_active_stack.get("scope", "")) == "func" and str(_mm_active_stack.get("fid", "")) == fid:
+		_mm_active_stack = {"scope": "hat", "hat": _mm_active_hat, "path": []}
+	_save_project()
+	_refresh_workspace()
+
+
+func _set_active_func_stack(fid: String) -> void:
+	_mm_active_stack = {"scope": "func", "fid": fid, "path": []}
+	_refresh_workspace()
+
+
+func _on_func_text_changed(txt: String, fid: String, field: String) -> void:
+	var fn := _find_function(fid)
+	if fn.is_empty():
+		return
+	fn[field] = txt
+
+
+func _build_func_panel(fn: Dictionary) -> Control:
+	var fid := str(fn.get("id", ""))
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.12, 0.22, 0.97)
+	sb.border_color = Color(0.55, 0.72, 1.0, 0.8)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	panel.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	v.add_child(h)
+	h.add_child(_label("自定义函数", 13, Color(0.7, 0.85, 1.0)))
+	var ne := _line(str(fn.get("name", "我的函数")), "函数名")
+	ne.custom_minimum_size = Vector2(110, 30)
+	ne.add_theme_font_size_override("font_size", 13)
+	ne.text_changed.connect(_on_func_text_changed.bind(fid, "name"))
+	h.add_child(ne)
+	h.add_child(_label("参数(逗号)", 12, Color(0.85, 0.95, 1.0)))
+	var pe := _line(str(fn.get("params", "")), "a,b")
+	pe.custom_minimum_size = Vector2(90, 30)
+	pe.add_theme_font_size_override("font_size", 12)
+	pe.tooltip_text = "参数名逗号分隔；在函数体里用 $a/$b 引用；调用时按顺序传表达式"
+	pe.text_changed.connect(_on_func_text_changed.bind(fid, "params"))
+	h.add_child(pe)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sp)
+	h.add_child(_btn("设为当前", _set_active_func_stack.bind(fid), 78, 28, 12))
+	h.add_child(_btn("删除函数", _delete_func.bind(fid), 78, 28, 12))
+	v.add_child(_label("函数是 ActionNode 的方法：可用原生动作、列表/对象、视觉/音频、自定义效果挂载、调用其它函数；$参数名 取参数；有 wait 会自动 await。", 11, Color(0.72, 0.82, 0.95), true))
+	v.add_child(_c_body({"scope": "func", "fid": fid, "path": []}, fn.get("body", []), "拖积木到这里（函数体）"))
 	return panel
 
 
@@ -1993,6 +2672,9 @@ func _palette_click(payload: Dictionary) -> void:
 		if str(target.get("scope", "")) == "effect":
 			if _find_effect(str(target.get("eid", ""))).is_empty():
 				target = {"scope": "hat", "hat": _mm_active_hat, "path": []}
+		elif str(target.get("scope", "")) == "func":
+			if _find_function(str(target.get("fid", ""))).is_empty():
+				target = {"scope": "hat", "hat": _mm_active_hat, "path": []}
 		elif _find_hat(scripts, str(target.get("hat", ""))).is_empty():
 			target = {"scope": "hat", "hat": _mm_active_hat, "path": []}
 		var st: Dictionary = payload.get("stmt", {}).duplicate(true)
@@ -2000,6 +2682,10 @@ func _palette_click(payload: Dictionary) -> void:
 			var effs: Array = _project.get("effects", []) if _project.get("effects", []) is Array else []
 			if not effs.is_empty() and effs[0] is Dictionary:
 				st["opt"] = str(effs[0].get("id", ""))
+		if str(st.get("type", "")) == "call_fn" and str(st.get("opt", "")).is_empty():
+			var fns: Array = _project.get("functions", []) if _project.get("functions", []) is Array else []
+			if not fns.is_empty() and fns[0] is Dictionary:
+				st["opt"] = str(fns[0].get("id", ""))
 		_assign_mm_ids(st)
 		_stack_list_for(scripts, target).append(st)
 		_mm_active_stack = target
@@ -2023,7 +2709,7 @@ func _can_drop_stack(stack_ref: Dictionary, data: Dictionary) -> bool:
 
 
 func _stack_key(ref: Dictionary) -> String:
-	return JSON.stringify({"s": str(ref.get("scope", "")), "h": str(ref.get("hat", "")), "e": str(ref.get("eid", "")), "p": str(ref.get("phase", "")), "path": ref.get("path", [])})
+	return JSON.stringify({"s": str(ref.get("scope", "")), "h": str(ref.get("hat", "")), "e": str(ref.get("eid", "")), "p": str(ref.get("phase", "")), "f": str(ref.get("fid", "")), "path": ref.get("path", [])})
 
 
 func _clear_drop_hover() -> void:
@@ -2261,6 +2947,15 @@ func _show_blocks_help() -> void:
 	lines.append("")
 	lines.append("【控制】如果…那么…否则（if/else）；重复 N 次（for）；重复直到 条件（while + 保护上限）；等待 N 秒（await）。")
 	lines.append("")
+	lines.append("【4.1 新原语】")
+	lines.append("• 原生动作：jump/dash/dash_target_ball/dash_ball/up_dash/down_dash/dash_team/atk_rpc(Normal/Kill/HighPass/HighUnPass)/dig_rpc(Defend/Atk/PassBall/DropBall)/high_atk/AI_atk/AI_dig/AI_block/move(x)/move_default/…/ready_order_atk/protect_akter/set_defend；直接调用游戏 ActionNode/Player 原生方法。")
+	lines.append("• AI 钩子：事件 当 AI 决策 ai()、当 AI 总控 AI()、当二传 second_ball()、当 AI 扣球/接球/拦网、当高球 high_atk()、当对方三触 enemy_third()；默认不跑原生，用「沿用原生 AI（super.xxx）」块保留超类逻辑。")
+	lines.append("• 列表/对象：新建列表 $list、添加/设第N项/删除/清空/遍历（每项存 $item）；$list[0]、$list.size()；设置对象变量 $obj = 球/我/对方球员/我方队伍/对方队伍/关卡/效果目标，用 $obj.global_position 等访问。")
+	lines.append("• 自定义函数：画布上方「＋ 新建函数」，参数逗号分隔（如 a,b），函数体用 $a/$b；事件里用「调用自定义函数」传参（逗号分隔表达式）；函数是 ActionNode 方法，可用原生动作/列表/视觉/音频/挂效果，有 wait 自动 await。")
+	lines.append("• 视觉/音频：创建视觉（文字 Label/矩形 ColorRect/线段 Line2D/圆 Line2D；父级 地图/球/我/屏幕 CanvasLayer 60；变量存节点）、修改（位置/颜色/文字/宽度/可见/缩放/旋转）、删除（节点或全部）；播放音频（内置 \"builtin:hunter/claw/eater/builder/ice/shooter/shootered\"，或 \"res://...\" / \"user://...\" 的 ogg/mp3/wav 路径，音量表达式）。")
+	lines.append("• 自定义效果 4.1：参数（逗号分隔，挂载时传值，用 $参数名）；6 个回调：当创建/每帧/结束时/当我的扣球出球/当球触球/当球落地；挂载目标可到 球/我/对方球员/我方队伍/对方队伍（队伍目标时效果节点挂在我身上但仍可访问 target 队伍）。")
+	lines.append("• 更多事件：当球被击中/触球（hit_times 变化）、当球落地（is_falled 变 true）、当分数变化、当回合开始（is_service 变 true）、当回合结束（得分；与分数变化同触发）；这些由每个 _process 检测，会与「每帧」事件共存。")
+	lines.append("")
 	lines.append("【条件（绿色块，拖到槽里）】")
 	for i in range(COND_KEYS.size()):
 		lines.append("• %s" % str(COND_TEXT[i]))
@@ -2281,7 +2976,7 @@ func _show_blocks_help() -> void:
 	lines.append("• 时间停止：冻结其他球员与球 N 秒的通用效果（简化冻结），目前不作为模板，也不绑定任何玩家模组。")
 	lines.append("• 技能冷却 / 音效 / 连线 / 规则示例：对应原版冷却条、SoundManager、LineEffect；规则示例不是原版角色。")
 	lines.append("")
-	lines.append("【模板来源】模板只来自游戏原版非标准角色（建造者/钩爪/吃豆人/自由人/追击/冰/冲击波/狂暴/射手）+ 空球员 + 规则示例；不使用玩家自制 mod 当模板。")
+	lines.append("【模板来源】模板只来自游戏原版非标准角色（建造者/钩爪/吃豆人/自由人/追击/冰/冲击波/狂暴/射手）+ 空球员 + 规则示例 + 本工坊原创原语示例（减速场/4.1 示例）；不使用玩家自制 mod 当模板。")
 	lines.append("• 高级脚本里可用：player、own、other、ball、LevelManager、own.score、other.score、own.map.singal_target_score、player.move_dir、atk_rpc、dig_rpc、player.add_force 等。")
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 330)
@@ -2325,6 +3020,7 @@ func _template_defs() -> Array:
 	out.append({"id": "violence", "name": "狂暴：攻击附加狂暴", "desc": "当我的扣球出球时给球附加 ViolenceBuff（按最终扣球力）；对应原版 狂暴", "mod_id": "MyViolence", "cost": 4, "color": "#ff9f8f", "outline": "#5a1f1a", "scripts": [{"event": "atk", "blocks": [{"type": "effect", "action": "buff_violence", "a1": 0}]}]})
 	out.append({"id": "shooter", "name": "射手：定向发射", "desc": "按 Skill：非发球且球未落地时按音效并高速定向射出（朝对方半场）；对应原版 射手（简化瞄准）", "mod_id": "MyShooter", "cost": 6, "color": "#ffd98a", "outline": "#4a3510", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "if", "cond": "ball_not_falled", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "shooter"}, {"type": "effect", "action": "shoot", "a1": 10000}], "else": []}], "else": []}]}]})
 	out.append({"id": "primitive_demo", "name": "原语层示例：减速场（新效果，非原版/非玩家mod）", "desc": "第一性原理演示：新建自定义效果「减速场」每帧让球速度 ×0.92；用 Skill 把效果挂到球上 3 秒。只用原语积木（自定义效果 + 设置属性），不用任何预设效果块。", "mod_id": "MySlowField", "cost": 3, "color": "#9fd8ff", "outline": "#1c3f5a", "scripts": [{"event": "skill", "blocks": [{"type": "if", "cond": "ball_not_service", "c1": 0, "then": [{"type": "effect", "action": "sound", "opt": "ice"}, {"type": "attach_fx", "opt": "fx_demo", "target": "ball", "expr": "3"}], "else": []}]}], "effects": [{"id": "fx_demo", "name": "减速场", "duration": "3", "on_create": [], "on_frame": [{"type": "set_prop", "opt": "ball_vel_x", "expr": "ball.velocity.x * 0.92"}, {"type": "set_prop", "opt": "ball_vel_y", "expr": "ball.velocity.y * 0.92"}], "on_end": []}]})
+	out.append({"id": "v41_demo", "name": "4.1 示例：原生动作 + AI 钩子 + 列表 + 视觉（原创）", "desc": "4.1 新原语演示：技能时创建屏幕文字/播放音效/跳跃/调用函数/挂效果；AI 事件沿用原生 ai 并靠近球；触球事件把 hit_times 记进列表并更新文字；效果带参数 tag 和触球/落地回调。非原版角色、非玩家 mod。", "mod_id": "MyV41Demo", "cost": 4, "color": "#9fe6ff", "outline": "#1c3f5a", "scripts": [{"event": "skill", "blocks": [{"type": "visual_create", "opt": "v_hud", "target": "screen", "kind": "text", "text": "\"4.1 技能!\"", "color": "Color(\"#9fe6ff\")", "expr": "Vector2(160, 160)", "expr2": "Vector2(300, 36)"}, {"type": "list_new", "opt": "hits"}, {"type": "audio", "expr": "\"builtin:ice\"", "expr2": "1.0"}, {"type": "native", "opt": "jump", "opt2": "", "expr": "player.jump_force"}, {"type": "call_fn", "opt": "fn_rec", "args": "ball.hit_times, 2"}, {"type": "attach_fx", "opt": "fx_touch", "target": "ball", "expr": "4", "args": "\"触球\""}]}, {"event": "ai", "blocks": [{"type": "native_ai", "opt": "ai"}, {"type": "if_expr", "expr": "ball.is_service == false and player.is_on_floor()", "then": [{"type": "native", "opt": "move_under_ball", "opt2": "", "expr": "0"}], "else": []}]}, {"event": "ball_hit", "blocks": [{"type": "list_add", "opt": "hits", "expr": "ball.hit_times"}, {"type": "visual_set", "opt": "v_hud", "target": "text", "expr": "\"触球 \" + str(ball.hit_times)"}]}, {"event": "atk", "blocks": [{"type": "attach_fx", "opt": "fx_touch", "target": "ball", "expr": "4", "args": "\"扣球\""}]}, {"event": "AI_atk", "blocks": [{"type": "native_ai", "opt": "AI_atk"}, {"type": "var_add", "opt": "n", "expr": "1"}]}], "effects": [{"id": "fx_touch", "name": "触球提示", "duration": "4", "params": "tag", "on_create": [], "on_frame": [], "on_attack": [{"type": "audio", "expr": "\"builtin:ice\"", "expr2": "0.6"}], "on_touch": [{"type": "visual_create", "opt": "v_touch", "target": "screen", "kind": "text", "text": "str($tag) + \" 触球!\"", "color": "Color(\"#ffdd55\")", "expr": "Vector2(160, 210)", "expr2": "Vector2(320, 32)"}, {"type": "audio", "expr": "\"builtin:claw\"", "expr2": "0.8"}], "on_land": [{"type": "visual_set", "opt": "v_touch", "target": "text", "expr": "\"落地!\""}], "on_end": [{"type": "visual_delete", "opt": "v_touch", "target": "one"}]}], "functions": [{"id": "fn_rec", "name": "记录与提示", "params": "n,limit", "body": [{"type": "var_set", "opt": "cur", "expr": "$n + $limit"}, {"type": "if_expr", "expr": "$cur > 3", "then": [{"type": "audio", "expr": "\"builtin:shooter\"", "expr2": "0.6"}], "else": []}]}]})
 	return out
 
 
@@ -2358,6 +3054,7 @@ func _new_from_template(tid: String) -> void:
 		"cover": "", "advanced": false, "uploaded_repo": "", "installed": false, "exported": false,
 		"event": "skill", "blocks": [],
 		"scripts": scripts,
+		"functions": [],
 		"readme": "",
 		"script": "",
 	}
@@ -2365,10 +3062,10 @@ func _new_from_template(tid: String) -> void:
 	for fe in def.get("effects", []):
 		if not fe is Dictionary:
 			continue
-		var ne := {"id": str(fe.get("id", "")), "name": str(fe.get("name", "效果")), "duration": str(fe.get("duration", "3")), "on_create": [], "on_frame": [], "on_end": []}
+		var ne := {"id": str(fe.get("id", "")), "name": str(fe.get("name", "效果")), "duration": str(fe.get("duration", "3")), "params": str(fe.get("params", "")), "on_create": [], "on_frame": [], "on_end": [], "on_attack": [], "on_touch": [], "on_land": []}
 		if ne["id"].is_empty():
 			ne["id"] = _next_mm_id("fx")
-		for ph in ["on_create", "on_frame", "on_end"]:
+		for ph in ["on_create", "on_frame", "on_end", "on_attack", "on_touch", "on_land"]:
 			for b in fe.get(ph, []):
 				if b is Dictionary:
 					var nb := _normalize_stmt(b)
@@ -2376,6 +3073,20 @@ func _new_from_template(tid: String) -> void:
 						ne[ph].append(nb)
 		fx_list.append(ne)
 	p["effects"] = fx_list
+	var fn_list: Array = []
+	for ff in def.get("functions", []):
+		if not ff is Dictionary:
+			continue
+		var nf := {"id": str(ff.get("id", "")), "name": str(ff.get("name", "我的函数")), "params": str(ff.get("params", "")), "body": []}
+		if nf["id"].is_empty():
+			nf["id"] = _next_mm_id("fn")
+		for b in ff.get("body", []):
+			if b is Dictionary:
+				var nbf := _normalize_stmt(b)
+				if not nbf.is_empty():
+					nf["body"].append(nbf)
+		fn_list.append(nf)
+	p["functions"] = fn_list
 	for k in PLAYER_DEFAULTS.keys():
 		p[k] = PLAYER_DEFAULTS[k]
 	p["cost"] = int(def.get("cost", 1))
@@ -2399,7 +3110,7 @@ func _template_raw_script(tid: String) -> String:
 			break
 	if def.is_empty():
 		return ""
-	var p := {"scripts": [], "effects": []}
+	var p := {"scripts": [], "effects": [], "functions": []}
 	for h in def.get("scripts", []):
 		var nh := {"event": str(h.get("event", "skill")), "blocks": []}
 		for b in h.get("blocks", []):
@@ -2411,14 +3122,24 @@ func _template_raw_script(tid: String) -> String:
 	for fe in def.get("effects", []):
 		if not fe is Dictionary:
 			continue
-		var ne := {"id": str(fe.get("id", "fx")), "name": str(fe.get("name", "效果")), "duration": str(fe.get("duration", "3")), "on_create": [], "on_frame": [], "on_end": []}
-		for ph in ["on_create", "on_frame", "on_end"]:
+		var ne := {"id": str(fe.get("id", "fx")), "name": str(fe.get("name", "效果")), "duration": str(fe.get("duration", "3")), "params": str(fe.get("params", "")), "on_create": [], "on_frame": [], "on_end": [], "on_attack": [], "on_touch": [], "on_land": []}
+		for ph in ["on_create", "on_frame", "on_end", "on_attack", "on_touch", "on_land"]:
 			for b in fe.get(ph, []):
 				if b is Dictionary:
 					var nb2 := _normalize_stmt(b)
 					if not nb2.is_empty():
 						ne[ph].append(nb2)
 		p["effects"].append(ne)
+	for ff in def.get("functions", []):
+		if not ff is Dictionary:
+			continue
+		var nf := {"id": str(ff.get("id", "fn")), "name": str(ff.get("name", "我的函数")), "params": str(ff.get("params", "")), "body": []}
+		for b in ff.get("body", []):
+			if b is Dictionary:
+				var nbf2 := _normalize_stmt(b)
+				if not nbf2.is_empty():
+					nf["body"].append(nbf2)
+		p["functions"].append(nf)
 	return _generate_action_script(p)
 
 
@@ -2436,6 +3157,7 @@ func _template_primitives(tid: String) -> Array:
 		"violence": ["事件：player_atk_add_force(type, force)", "读 ball、player.color、player.final_spike_force", "ViolenceBuff.new(ball, player.color, player.final_spike_force)", "不直接改球速；对应原版 狂暴"],
 		"shooter": ["事件：skill()", "读 ball.is_service、ball.is_falled；非发球且未落地时执行", "SoundManager.shooter.play()", "ball.force_arr.clear()", "ball.velocity = Vector2(team_dir, -0.15).normalized() * 10000", "临时 ball.G = 0、ball.resistance = 0，等待 0.1 秒后还原", "对应原版 射手（朝对方半场，简化瞄准）"],
 		"primitive_demo": ["这是第一性原理示例（全新效果，不是原版角色，也不是玩家 mod 的模板）。", "事件：skill() → 非发球时 SoundManager.ice.play() → _mm_attach_fx_fx_demo(3.0, \"ball\")", "自定义效果「减速场」：新效果节点 MMEffect_fx_demo 挂在球上，持续 3 秒", "每帧：ball.velocity.x = ball.velocity.x * 0.92；ball.velocity.y = ball.velocity.y * 0.92（设置属性原语）", "效果结束：queue_free()；球速度被持续衰减——这个效果不是任何预设块，完全由「自定义效果 + 设置属性 + 表达式」组成。", "你可以把「×0.92」改成别的表达式，或在每帧里加「施加力」「变量」「如果表达式」造出全新效果。"],
+		"v41_demo": ["4.1 原创示例（不是原版角色，也不是玩家 mod）：原生动作 + AI 钩子 + 列表 + 自定义函数 + 视觉/音频 + 效果回调。", "事件 skill：MMTools.visual_create 创建屏幕文字 v_hud（文字/颜色/位置/大小）；新建列表 hits；MMTools.audio_play 播放内置 ice；原生动作 jump(player.jump_force)；await _mm_fn_fn_rec(ball.hit_times, 2) 调用自定义函数；_mm_attach_fx_fx_touch(4, \"ball\", [\"触球\"]) 挂载带参数的效果。", "事件 ai：原生 super.ai() 兜底 + 条件表达式（非发球且在地面）→ 原生动作 move_under_ball(0)。", "事件 ball_hit（每帧检测 hit_times 变化）：列表 hits 添加 ball.hit_times；更新屏幕文字 v_hud 为 \"触球 N\"。", "事件 atk：挂载效果 fx_touch 到球，参数 \"扣球\"；事件 AI_atk：原生 super.AI_atk() + 变量 n 增加 1。", "效果 fx_touch（参数 tag，持续 4 秒）：on_attack 播 ice；on_touch 创建屏幕文字 str($tag)+\" 触球!\" 并播 claw；on_land 把文字改成 \"落地!\"；on_end 删除 v_touch。", "函数 fn_rec(n, limit)：var cur = $n + $limit；若 $cur > 3 则播 shooter。", "生成脚本使用 MMTools 静态工具类（列表/对象解析/视觉/音频）、ActionNode 原生方法、super.xxx() 原生 AI 兜底和 6 阶段效果内部类。"],
 	}
 	if map.has(tid):
 		return map[tid]
@@ -2650,6 +3372,22 @@ func _safe_id(s: String) -> String:
 	return out
 
 
+func _func_param_names(params: String) -> Array:
+	var out: Array = []
+	var reserved := ["own", "other", "target", "delta", "player", "ball", "team", "self", "type"]
+	for part in params.split(","):
+		var nm := part.strip_edges()
+		if nm.is_empty():
+			continue
+		var re := RegEx.new()
+		re.compile("^[A-Za-z_][A-Za-z0-9_]*$")
+		if re.search(nm) == null or reserved.has(nm):
+			continue
+		if not out.has(nm):
+			out.append(nm)
+	return out
+
+
 func _mm_effect_lines(act: String, a1: int, a2: int, opt: String, helpers: Dictionary) -> Array:
 	match act:
 		"set_score": return ["own.score = %d" % a1]
@@ -2689,6 +3427,34 @@ func _mm_effect_lines(act: String, a1: int, a2: int, opt: String, helpers: Dicti
 			helpers["build_wall"] = true
 			return ["await _mm_build_wall(float(%d))" % a1]
 		"call_skill": return ["await skill()"]
+	return ["pass"]
+
+
+func _native_lines(action: String, opt2: String, expr: String) -> Array:
+	var e := _expr_to_gd(expr)
+	match action:
+		"jump": return ["jump(float(%s))" % e]
+		"dash": return ["dash(%s)" % e]
+		"dash_target_ball": return ["dash_target_ball()"]
+		"dash_ball": return ["dash_ball()"]
+		"up_dash": return ["up_dash()"]
+		"down_dash": return ["down_dash()"]
+		"dash_team": return ["dash_team()"]
+		"atk": return ["player.atk_rpc(Player.AtkType.%s)" % opt2]
+		"dig": return ["player.dig_rpc(Player.DigType.%s)" % opt2]
+		"high_atk": return ["high_atk(Player.AtkType.%s)" % opt2]
+		"AI_atk": return ["AI_atk(Player.AtkType.%s)" % opt2]
+		"AI_dig": return ["AI_dig()"]
+		"AI_block": return ["AI_block()"]
+		"move": return ["move(float(%s))" % e]
+		"move_default": return ["move_default(int(float(%s)))" % e]
+		"move_under_ball": return ["move_under_ball(int(float(%s)))" % e]
+		"move_ball": return ["move_ball(int(float(%s)))" % e]
+		"move_defend": return ["move_defend()"]
+		"move_ready_atk": return ["move_ready_atk(int(float(%s)))" % e]
+		"ready_order_atk": return ["await ready_order_atk(int(float(%s)))" % e]
+		"protect_akter": return ["protect_akter(int(float(%s)))" % e]
+		"set_defend": return ["is_defend = bool(%s)" % e]
 	return ["pass"]
 
 
@@ -2776,15 +3542,68 @@ func _emit_mm_statements(stmts: Array, depth: int, helpers: Dictionary, counter:
 			"var_add":
 				var vn2 := _var_name_safe(str(st.get("opt", "x")))
 				var ve2 := _expr_to_gd(str(st.get("expr", "1")))
-				lines.append(ind + "_mm_vars[\"%s\"] = float(_mm_vars.get(\"%s\", 0.0)) + float(%s)" % [vn2, vn2, ve2])
+				lines.append(ind + "_mm_vars[\"%s\"] = float(_mm_vars.get(\"%s\", 0)) + float(%s)" % [vn2, vn2, ve2])
+			"native":
+				for nl in _native_lines(str(st.get("opt", "jump")), str(st.get("opt2", "")), str(st.get("expr", ""))):
+					lines.append(ind + str(nl))
+			"native_ai":
+				lines.append(ind + "super.%s()" % str(st.get("opt", "ai")))
+			"list_new":
+				lines.append(ind + "MMTools.list_new(_mm_vars, \"%s\")" % _var_name_safe(str(st.get("opt", "list"))))
+			"list_add":
+				lines.append(ind + "MMTools.list_add(_mm_vars, \"%s\", %s)" % [_var_name_safe(str(st.get("opt", "list"))), _expr_to_gd(str(st.get("expr", "0")))])
+			"list_set":
+				lines.append(ind + "MMTools.list_set(_mm_vars, \"%s\", int(float(%s)), %s)" % [_var_name_safe(str(st.get("opt", "list"))), _expr_to_gd(str(st.get("expr", "0"))), _expr_to_gd(str(st.get("expr2", "0")))])
+			"list_remove":
+				lines.append(ind + "MMTools.list_remove(_mm_vars, \"%s\", int(float(%s)))" % [_var_name_safe(str(st.get("opt", "list"))), _expr_to_gd(str(st.get("expr", "0")))])
+			"list_clear":
+				lines.append(ind + "MMTools.list_clear(_mm_vars, \"%s\")" % _var_name_safe(str(st.get("opt", "list"))))
+			"list_foreach":
+				counter[0] += 1
+				var ln := "%d" % counter[0]
+				var lname := _var_name_safe(str(st.get("opt", "list")))
+				var iname := _var_name_safe(str(st.get("opt2", "item")))
+				lines.append(ind + "for _mm_li%s in MMTools.list_items(_mm_vars, \"%s\"):" % [ln, lname])
+				lines.append(ind + "\t_mm_vars[\"%s\"] = _mm_li%s" % [iname, ln])
+				var lbody := _emit_mm_statements(st.get("body", []), depth + 1, helpers, counter)
+				if lbody.is_empty():
+					lines.append(ind + "\tpass")
+				else:
+					lines.append_array(lbody)
+			"obj_set":
+				lines.append(ind + "_mm_vars[\"%s\"] = MMTools.resolve_obj(\"%s\", self)" % [_var_name_safe(str(st.get("opt", "obj"))), str(st.get("target", "ball"))])
+			"call_fn":
+				var fid := _safe_id(str(st.get("opt", "")))
+				if fid.is_empty():
+					lines.append(ind + "pass")
+				else:
+					var raw_args := _split_args(str(st.get("args", "")))
+					for ai in range(raw_args.size()):
+						raw_args[ai] = _expr_to_gd(str(raw_args[ai]))
+					lines.append(ind + "await _mm_fn_%s(%s)" % [fid, ", ".join(PackedStringArray(raw_args))])
+			"visual_create":
+				lines.append(ind + "MMTools.visual_create(_mm_vars, _mm_owned, self, \"%s\", \"%s\", \"%s\", %s, %s, %s, %s)" % [_var_name_safe(str(st.get("opt", "v1"))), str(st.get("kind", "text")), str(st.get("target", "map")), _expr_to_gd(str(st.get("text", "\"文字\""))), _expr_to_gd(str(st.get("color", "Color(\"#ffcc33\")"))), _expr_to_gd(str(st.get("expr", "Vector2(100, 100)"))), _expr_to_gd(str(st.get("expr2", "Vector2(220, 40)")))])
+			"visual_set":
+				lines.append(ind + "MMTools.visual_set(_mm_vars, \"%s\", \"%s\", %s)" % [_var_name_safe(str(st.get("opt", "v1"))), str(st.get("target", "pos")), _expr_to_gd(str(st.get("expr", "Vector2(100, 100)")))])
+			"visual_delete":
+				var vdel := "\"\"" if str(st.get("target", "one")) == "all" else "\"%s\"" % _var_name_safe(str(st.get("opt", "v1")))
+				lines.append(ind + "MMTools.visual_delete(_mm_vars, _mm_owned, %s)" % vdel)
+			"audio":
+				lines.append(ind + "MMTools.audio_play(self, str(%s), float(%s))" % [_expr_to_gd(str(st.get("expr", "\"builtin:ice\""))), _expr_to_gd(str(st.get("expr2", "1.0")))])
 			"attach_fx":
 				var eid := _safe_id(str(st.get("opt", "")))
 				var dur := _expr_to_gd(str(st.get("expr", "3")))
-				var tk := "player" if str(st.get("target", "ball")) == "player" else "ball"
+				var tk := str(st.get("target", "ball"))
+				if not ATTACH_TARGET_KEYS.has(tk):
+					tk = "ball"
+				var raw_fa := _split_args(str(st.get("args", "")))
+				for fi in range(raw_fa.size()):
+					raw_fa[fi] = _expr_to_gd(str(raw_fa[fi]))
+				var args_s := "[" + ", ".join(PackedStringArray(raw_fa)) + "]"
 				if eid.is_empty():
 					lines.append(ind + "pass")
 				else:
-					lines.append(ind + "_mm_attach_fx_%s(float(%s), \"%s\")" % [eid, dur, tk])
+					lines.append(ind + "_mm_attach_fx_%s(float(%s), \"%s\", %s)" % [eid, dur, tk, args_s])
 			_:
 				var act := str(st.get("action", "set_score"))
 				if not EFFECT_SPEC.has(act):
@@ -2799,41 +3618,83 @@ func _emit_mm_statements(stmts: Array, depth: int, helpers: Dictionary, counter:
 func _mm_event_func(event: String, blocks: Array, helpers: Dictionary) -> Array:
 	var counter := [0]
 	var lines: Array = []
+	var own_other := ["\tvar own: Team = player.team", "\tvar other: Team = own.other_team", "\tif other == null:", "\t\treturn"]
 	match event:
 		"frame":
-			lines.append("func _process(delta: float) -> void:")
-			lines.append("\tsuper(delta)")
-			lines.append("\tif not ai_enabled or player == null or player.team == null:")
-			lines.append("\t\treturn")
+			return []
 		"atk":
 			lines.append("func player_atk_add_force(type: Player.AtkType, force: BaseForce) -> void:")
 			lines.append("\tsuper(type, force)")
 			lines.append("\tif player == null or player.team == null:")
 			lines.append("\t\treturn")
+			lines.append_array(own_other)
+			lines.append("\t_mm_notify_fx(\"on_attack\")")
 		"first_dig":
 			lines.append("func first_dig() -> void:")
 			lines.append("\tsuper()")
 			lines.append("\tif player == null or player.team == null:")
 			lines.append("\t\treturn")
+			lines.append_array(own_other)
 		"service":
 			lines.append("func service() -> void:")
 			lines.append("\tsuper()")
 			lines.append("\tif player == null or player.team == null:")
 			lines.append("\t\treturn")
-		_:
+			lines.append_array(own_other)
+		"ai":
+			lines.append("func ai() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"AI":
+			lines.append("func AI() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"second_ball":
+			lines.append("func second_ball() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"enemy_third":
+			lines.append("func enemy_third() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"AI_atk":
+			lines.append("func AI_atk(type: Player.AtkType = Player.AtkType.Null) -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+			lines.append("\t_mm_vars[\"type\"] = type")
+		"high_atk":
+			lines.append("func high_atk(type: Player.AtkType = Player.AtkType.Null) -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+			lines.append("\t_mm_vars[\"type\"] = type")
+		"AI_dig":
+			lines.append("func AI_dig() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"AI_block":
+			lines.append("func AI_block() -> void:")
+			lines.append("\tif player == null or player.team == null:")
+			lines.append("\t\treturn")
+			lines.append_array(own_other)
+		"skill":
 			lines.append("func skill() -> bool:")
 			lines.append("\tif not super():")
 			lines.append("\t\treturn false")
 			lines.append("\tif player == null or player.team == null:")
 			lines.append("\t\treturn false")
-	lines.append("\tvar own: Team = player.team")
-	lines.append("\tvar other: Team = own.other_team")
-	if event == "skill":
-		lines.append("\tif other == null:")
-		lines.append("\t\treturn false")
-	else:
-		lines.append("\tif other == null:")
-		lines.append("\t\treturn")
+			lines.append("\tvar own: Team = player.team")
+			lines.append("\tvar other: Team = own.other_team")
+			lines.append("\tif other == null:")
+			lines.append("\t\treturn false")
+		_:
+			return []
 	var body := _emit_mm_statements(blocks, 1, helpers, counter)
 	if body.is_empty():
 		lines.append("\tpass")
@@ -2845,32 +3706,103 @@ func _mm_event_func(event: String, blocks: Array, helpers: Dictionary) -> Array:
 	return lines
 
 
+func _append_block(lines: Array, blocks: Array, depth: int, helpers: Dictionary, counter: Array) -> void:
+	var b := _emit_mm_statements(blocks, depth, helpers, counter)
+	if b.is_empty():
+		var ind := ""
+		for i in range(depth):
+			ind += "\t"
+		lines.append(ind + "pass")
+	else:
+		lines.append_array(b)
+
+
+func _mm_build_process(frame_blocks: Array, poll_blocks: Dictionary, helpers: Dictionary) -> Array:
+	var counter := [0]
+	var lines: Array = [
+		"func _process(delta: float) -> void:",
+		"\tsuper(delta)",
+		"\tif player == null or player.team == null:",
+		"\t\treturn",
+		"\tvar own: Team = player.team",
+		"\tvar other: Team = own.other_team",
+		"\tif other == null:",
+		"\t\treturn",
+	]
+	var has_poll := false
+	for k in ["ball_hit", "ball_land", "score", "round_start", "round_end"]:
+		if poll_blocks.has(k):
+			has_poll = true
+			break
+	if has_poll:
+		lines.append("\tif not _mm_poll_ready:")
+		lines.append("\t\t_mm_poll_ready = true")
+		lines.append("\t\t_mm_prev_hit = ball.hit_times if is_instance_valid(ball) else -1")
+		lines.append("\t\t_mm_prev_falled = ball.is_falled if is_instance_valid(ball) else false")
+		lines.append("\t\t_mm_prev_service = ball.is_service if is_instance_valid(ball) else false")
+		lines.append("\t\t_mm_prev_own = own.score")
+		lines.append("\t\t_mm_prev_other = other.score")
+	_append_block(lines, frame_blocks, 1, helpers, counter)
+	if has_poll:
+		lines.append("\tif is_instance_valid(ball):")
+		lines.append("\t\tif ball.hit_times != _mm_prev_hit:")
+		lines.append("\t\t\t_mm_prev_hit = ball.hit_times")
+		lines.append("\t\t\tif not ball.is_service:")
+		_append_block(lines, poll_blocks.get("ball_hit", []), 4, helpers, counter)
+		lines.append("\t\tif ball.is_falled and not _mm_prev_falled:")
+		_append_block(lines, poll_blocks.get("ball_land", []), 3, helpers, counter)
+		lines.append("\t\t_mm_prev_falled = ball.is_falled")
+		lines.append("\t\tif ball.is_service and not _mm_prev_service:")
+		_append_block(lines, poll_blocks.get("round_start", []), 3, helpers, counter)
+		lines.append("\t\t_mm_prev_service = ball.is_service")
+		lines.append("\tif own.score != _mm_prev_own or other.score != _mm_prev_other:")
+		lines.append("\t\t_mm_prev_own = own.score")
+		lines.append("\t\t_mm_prev_other = other.score")
+		_append_block(lines, poll_blocks.get("score", []), 2, helpers, counter)
+		_append_block(lines, poll_blocks.get("round_end", []), 2, helpers, counter)
+	lines.append("")
+	return lines
+
+
 func _gen_effect_class(efx: Dictionary, helpers: Dictionary) -> Array:
 	var eid := _safe_id(str(efx.get("id", "")))
 	if eid.is_empty():
 		return []
 	var out: Array = []
 	var counter := [0]
+	var pnames := _effect_param_names(efx)
 	out.append("")
 	out.append("class MMEffect_%s extends Node:" % eid)
 	out.append("\tvar player: Player")
 	out.append("\tvar ball: Ball")
 	out.append("\tvar own: Team")
 	out.append("\tvar other: Team")
-	out.append("\tvar target: Node")
+	out.append("\tvar target = null")
 	out.append("\tvar delta: float = 0.0")
 	out.append("\tvar _mm_vars: Dictionary = {}")
+	out.append("\tvar _mm_owned: Array = []")
 	out.append("\tvar _mm_elapsed: float = 0.0")
 	out.append("\tvar _mm_duration: float = 3.0")
 	out.append("\tvar _mm_done: bool = false")
-	out.append("\tfunc setup(p: Player, b: Ball, o: Team, ot: Team, t: Node, d: float) -> void:")
+	out.append("\tvar host_action: Node")
+	out.append("\tvar _mm_last_hit: int = -1")
+	out.append("\tvar _mm_was_falled: bool = false")
+	out.append("\tfunc setup(p: Player, b: Ball, o: Team, ot: Team, t, d: float, args: Array = []) -> void:")
 	out.append("\t\tplayer = p")
 	out.append("\t\tball = b")
 	out.append("\t\town = o")
 	out.append("\t\tother = ot")
 	out.append("\t\ttarget = t")
 	out.append("\t\t_mm_duration = d")
+	out.append("\t\t_mm_last_hit = b.hit_times if is_instance_valid(b) else -1")
+	out.append("\t\t_mm_was_falled = b.is_falled if is_instance_valid(b) else false")
+	var pidx := 0
+	for pn in pnames:
+		out.append("\t\t_mm_vars[\"%s\"] = args[%d] if args.size() > %d else null" % [pn, pidx, pidx])
+		pidx += 1
 	out.append("\tfunc _ready() -> void:")
+	out.append("\t\tif is_instance_valid(host_action):")
+	out.append("\t\t\thost_action._mm_fx.append(self)")
 	var oc := _emit_mm_statements(efx.get("on_create", []), 2, helpers, counter)
 	if oc.is_empty():
 		out.append("\t\tpass")
@@ -2884,6 +3816,16 @@ func _gen_effect_class(efx: Dictionary, helpers: Dictionary) -> Array:
 	out.append("\t\tif not is_instance_valid(target):")
 	out.append("\t\t\t_finish()")
 	out.append("\t\t\treturn")
+	out.append("\t\tif is_instance_valid(ball):")
+	out.append("\t\t\tif ball.hit_times != _mm_last_hit:")
+	out.append("\t\t\t\t_mm_last_hit = ball.hit_times")
+	out.append("\t\t\t\tif not ball.is_service:")
+	out.append("\t\t\t\t\tmm_event(\"on_touch\")")
+	out.append("\t\t\tif ball.is_falled and not _mm_was_falled:")
+	out.append("\t\t\t\tmm_event(\"on_land\")")
+	out.append("\t\t\t_mm_was_falled = ball.is_falled")
+	out.append("\t\tif _mm_done:")
+	out.append("\t\t\treturn")
 	var of := _emit_mm_statements(efx.get("on_frame", []), 2, helpers, counter)
 	if of.is_empty():
 		out.append("\t\tpass")
@@ -2891,6 +3833,17 @@ func _gen_effect_class(efx: Dictionary, helpers: Dictionary) -> Array:
 		out.append_array(of)
 	out.append("\t\tif _mm_duration > 0.0 and _mm_elapsed >= _mm_duration:")
 	out.append("\t\t\t_finish()")
+	out.append("\tfunc mm_event(phase: String) -> void:")
+	out.append("\t\tif _mm_done:")
+	out.append("\t\t\treturn")
+	out.append("\t\tmatch phase:")
+	for item in [["on_attack", efx.get("on_attack", [])], ["on_touch", efx.get("on_touch", [])], ["on_land", efx.get("on_land", [])]]:
+		out.append("\t\t\t\"%s\":" % str(item[0]))
+		var cb := _emit_mm_statements(item[1], 4, helpers, counter)
+		if cb.is_empty():
+			out.append("\t\t\t\tpass")
+		else:
+			out.append_array(cb)
 	out.append("\tfunc _finish() -> void:")
 	out.append("\t\tif _mm_done:")
 	out.append("\t\t\treturn")
@@ -2909,31 +3862,51 @@ func _gen_effect_class(efx: Dictionary, helpers: Dictionary) -> Array:
 		out.append("\t\t\tpass")
 	else:
 		out.append_array(oe2)
+	out.append("\t\tif is_instance_valid(host_action):")
+	out.append("\t\t\thost_action._mm_fx.erase(self)")
+	out.append("\t\tfor _vn in _mm_owned:")
+	out.append("\t\t\tif is_instance_valid(_vn):")
+	out.append("\t\t\t\t_vn.queue_free()")
+	out.append("\t\t_mm_owned.clear()")
 	out.append("")
-	out.append("func _mm_attach_fx_%s(duration: float, target_kind: String = \"ball\") -> void:" % eid)
-	out.append("\tvar tgt: Node = null")
-	out.append("\tif target_kind == \"player\" and is_instance_valid(player):")
-	out.append("\t\ttgt = player")
-	out.append("\telif is_instance_valid(ball):")
-	out.append("\t\ttgt = ball")
+	out.append("func _mm_attach_fx_%s(duration: float, target_kind: String = \"ball\", args: Array = []) -> void:" % eid)
+	out.append("\tvar tgt = null")
+	out.append("\tmatch target_kind:")
+	out.append("\t\t\"player\":")
+	out.append("\t\t\ttgt = player if is_instance_valid(player) else null")
+	out.append("\t\t\"enemy\":")
+	out.append("\t\t\ttgt = MMTools.resolve_obj(\"enemy\", self)")
+	out.append("\t\t\"own_team\":")
+	out.append("\t\t\ttgt = player.team if player != null and player.team != null else null")
+	out.append("\t\t\"enemy_team\":")
+	out.append("\t\t\ttgt = player.team.other_team if player != null and player.team != null else null")
+	out.append("\t\t_:")
+	out.append("\t\t\ttgt = ball if is_instance_valid(ball) else null")
 	out.append("\tif tgt == null:")
 	out.append("\t\treturn")
-	out.append("\tvar fx := MMEffect_%s.new()" % eid)
-	out.append("\tvar pteam = player.team")
+	out.append("\tvar pteam = player.team if player != null else null")
 	out.append("\tvar oteam = pteam.other_team if pteam != null else null")
-	out.append("\tfx.setup(player, ball, pteam, oteam, tgt, maxf(duration, 0.05))")
-	out.append("\ttgt.add_child(fx)")
+	out.append("\tvar host: Node = tgt if (tgt is Node and not (tgt is Team)) else (player if is_instance_valid(player) else null)")
+	out.append("\tif host == null:")
+	out.append("\t\treturn")
+	out.append("\tvar fx := MMEffect_%s.new()" % eid)
+	out.append("\tfx.host_action = self")
+	out.append("\tfx.setup(player, ball, pteam, oteam, tgt, maxf(duration, 0.05), args)")
+	out.append("\thost.add_child(fx)")
 	out.append("")
-	# 变量/表达式错误由校验处理；预置效果不允许在效果体内使用
 	return out
 
 
 func _generate_action_script(p: Dictionary) -> String:
 	var scripts: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
 	var effects: Array = p.get("effects", []) if p.get("effects", []) is Array else []
+	var functions: Array = p.get("functions", []) if p.get("functions", []) is Array else []
 	var helpers := {"pull_self": false, "shoot": false, "time_stop": false, "eat_ball": false, "build_wall": false, "follow_line": false}
-	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）", "## 多事件积木 + 原语层（表达式/变量/自定义效果）；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}"]
+	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）v4.1", "## 多事件 + AI 钩子 + 原生动作 + 表达式/变量/列表/对象 + 自定义效果/Buff + 节点/音频原语；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}", "var _mm_owned: Array = []", "var _mm_fx: Array = []", "var _mm_poll_ready := false", "var _mm_prev_hit := -1", "var _mm_prev_falled := false", "var _mm_prev_service := false", "var _mm_prev_own := -1", "var _mm_prev_other := -1"]
 	var seen_events := {}
+	var poll_keys := ["ball_hit", "ball_land", "score", "round_start", "round_end"]
+	var frame_blocks: Array = []
+	var poll_blocks: Dictionary = {}
 	for h in scripts:
 		if not (h is Dictionary):
 			continue
@@ -2941,10 +3914,52 @@ func _generate_action_script(p: Dictionary) -> String:
 		if not EVENT_KEYS.has(ev) or seen_events.has(ev):
 			continue
 		seen_events[ev] = true
+		if ev == "frame":
+			frame_blocks = h.get("blocks", []) if h.get("blocks", []) is Array else []
+		elif poll_keys.has(ev):
+			poll_blocks[ev] = h.get("blocks", []) if h.get("blocks", []) is Array else []
+		else:
+			lines.append("")
+			var fn := _mm_event_func(ev, h.get("blocks", []) if h.get("blocks", []) is Array else [], helpers)
+			for l in fn:
+				lines.append(str(l))
+	if not frame_blocks.is_empty() or not poll_blocks.is_empty():
+		lines.append_array(_mm_build_process(frame_blocks, poll_blocks, helpers))
+		# 基类 ActionNode 默认只在 AI 状态跑 _process；这里要保证「每帧」和球触球/落地/分数/回合轮询在手动操作时也运行
+		lines.append("func _ready() -> void:")
+		lines.append("\tsuper()")
+		lines.append("\tset_process(true)")
 		lines.append("")
-		var fn := _mm_event_func(ev, h.get("blocks", []) if h.get("blocks", []) is Array else [], helpers)
-		for l in fn:
-			lines.append(str(l))
+		lines.append("func OnStateChange(_value: Player.State) -> void:")
+		lines.append("\tset_process(true)")
+		lines.append("")
+	var any_on_attack := false
+	for fx in effects:
+		if fx is Dictionary and not (fx.get("on_attack", []) as Array).is_empty():
+			any_on_attack = true
+			break
+	if any_on_attack and not seen_events.has("atk"):
+		lines.append("func player_atk_add_force(type: Player.AtkType, force: BaseForce) -> void:")
+		lines.append("\tsuper(type, force)")
+		lines.append("\tif player == null or player.team == null:")
+		lines.append("\t\treturn")
+		lines.append("\t_mm_notify_fx(\"on_attack\")")
+		lines.append("")
+	lines.append("func _mm_notify_fx(phase: String) -> void:")
+	lines.append("\tfor fx in _mm_fx.duplicate():")
+	lines.append("\t\tif is_instance_valid(fx) and fx.has_method(\"mm_event\"):")
+	lines.append("\t\t\tfx.mm_event(phase)")
+	lines.append("")
+	lines.append("func _exit_tree() -> void:")
+	lines.append("\tfor n in _mm_owned:")
+	lines.append("\t\tif is_instance_valid(n):")
+	lines.append("\t\t\tn.queue_free()")
+	lines.append("\t_mm_owned.clear()")
+	lines.append("\tfor fx in _mm_fx.duplicate():")
+	lines.append("\t\tif is_instance_valid(fx):")
+	lines.append("\t\t\tfx.queue_free()")
+	lines.append("\t_mm_fx.clear()")
+	lines.append("")
 	if helpers.get("pull_self", false):
 		lines.append_array([
 			"func _mm_pull_self(force: float, stop_dist: float) -> void:",
@@ -3086,14 +4101,249 @@ func _generate_action_script(p: Dictionary) -> String:
 			"\t\t\tqueue_free()",
 			"",
 		])
+	for fn in functions:
+		if not (fn is Dictionary):
+			continue
+		var fid := _safe_id(str(fn.get("id", "")))
+		if fid.is_empty():
+			continue
+		var params := _func_param_names(str(fn.get("params", "")))
+		var sig := ", ".join(PackedStringArray(params))
+		lines.append("func _mm_fn_%s(%s) -> void:" % [fid, sig])
+		for pn in params:
+			lines.append("\t_mm_vars[\"%s\"] = %s" % [pn, pn])
+		lines.append("\tvar own: Team = team")
+		lines.append("\tvar other: Team = own.other_team if own != null else null")
+		lines.append("\tvar target: Node = null")
+		lines.append("\tvar delta: float = get_process_delta_time()")
+		var fcounter := [0]
+		var fbody := _emit_mm_statements(fn.get("body", []), 1, helpers, fcounter)
+		if fbody.is_empty():
+			lines.append("\tpass")
+		else:
+			lines.append_array(fbody)
+		lines.append("")
 	for fx in effects:
 		if fx is Dictionary:
 			var fx_lines := _gen_effect_class(fx, helpers)
 			for fl in fx_lines:
 				lines.append(str(fl))
+	lines.append_array(_mm_tools_lines())
 	lines.append("")
 	return "\n".join(lines)
 
+
+func _mm_tools_lines() -> Array:
+	return [
+		"class MMTools:",
+		"\tstatic func list_new(vars: Dictionary, name: String) -> void:",
+		"\t\tvars[name] = []",
+		"\tstatic func _arr(vars: Dictionary, name: String) -> Array:",
+		"\t\tif not (vars.get(name, null) is Array):",
+		"\t\t\tvars[name] = []",
+		"\t\treturn vars[name]",
+		"\tstatic func list_add(vars: Dictionary, name: String, value) -> void:",
+		"\t\t_arr(vars, name).append(value)",
+		"\tstatic func list_set(vars: Dictionary, name: String, idx: int, value) -> void:",
+		"\t\tvar a: Array = _arr(vars, name)",
+		"\t\tif idx < 0:",
+		"\t\t\tidx = a.size() + idx",
+		"\t\tif idx >= 0 and idx < a.size():",
+		"\t\t\ta[idx] = value",
+		"\t\telif idx == a.size():",
+		"\t\t\ta.append(value)",
+		"\tstatic func list_remove(vars: Dictionary, name: String, idx: int) -> void:",
+		"\t\tvar a: Array = _arr(vars, name)",
+		"\t\tif idx < 0:",
+		"\t\t\tidx = a.size() + idx",
+		"\t\tif idx >= 0 and idx < a.size():",
+		"\t\t\ta.remove_at(idx)",
+		"\tstatic func list_clear(vars: Dictionary, name: String) -> void:",
+		"\t\t_arr(vars, name).clear()",
+		"\tstatic func list_items(vars: Dictionary, name: String) -> Array:",
+		"\t\treturn _arr(vars, name).duplicate()",
+		"\tstatic func resolve_obj(kind: String, root: Node) -> Variant:",
+		"\t\tvar player = root.get(\"player\")",
+		"\t\tvar ball = root.get(\"ball\")",
+		"\t\tvar own = root.get(\"own\")",
+		"\t\tvar other = root.get(\"other\")",
+		"\t\tif own == null and player != null:",
+		"\t\t\town = player.team",
+		"\t\tif other == null and own != null:",
+		"\t\t\tother = own.other_team",
+		"\t\tmatch kind:",
+		"\t\t\t\"ball\":",
+		"\t\t\t\treturn ball",
+		"\t\t\t\"player\":",
+		"\t\t\t\treturn player",
+		"\t\t\t\"enemy\":",
+		"\t\t\t\tif other != null and other.players != null and other.players.size() > 0:",
+		"\t\t\t\t\treturn other.players[0]",
+		"\t\t\t\tif is_instance_valid(ball) and ball.atker != null:",
+		"\t\t\t\t\treturn ball.atker",
+		"\t\t\t\treturn null",
+		"\t\t\t\"own_team\":",
+		"\t\t\t\treturn own",
+		"\t\t\t\"enemy_team\":",
+		"\t\t\t\treturn other",
+		"\t\t\t\"level\":",
+		"\t\t\t\treturn LevelManager",
+		"\t\t\t\"target\":",
+		"\t\t\t\treturn root.get(\"target\")",
+		"\t\treturn null",
+		"\tstatic func _v_parent(root: Node, parent_kind: String, owned: Array) -> Node:",
+		"\t\tmatch parent_kind:",
+		"\t\t\t\"ball\":",
+		"\t\t\t\tvar b = root.get(\"ball\")",
+		"\t\t\t\treturn b if is_instance_valid(b) and b is Node else null",
+		"\t\t\t\"player\":",
+		"\t\t\t\tvar p = root.get(\"player\")",
+		"\t\t\t\treturn p if is_instance_valid(p) and p is Node else null",
+		"\t\t\t\"screen\":",
+		"\t\t\t\tvar layer := CanvasLayer.new()",
+		"\t\t\t\tlayer.name = \"MMScreenVfx\"",
+		"\t\t\t\tlayer.layer = 60",
+		"\t\t\t\troot.add_child(layer)",
+		"\t\t\t\towned.append(layer)",
+		"\t\t\t\treturn layer",
+		"\t\t\t_:",
+		"\t\t\t\tvar m = Game.map",
+		"\t\t\t\tif m != null and is_instance_valid(m) and m is Node:",
+		"\t\t\t\t\treturn m",
+		"\t\t\t\tvar p2 = root.get(\"player\")",
+		"\t\t\t\treturn p2 if is_instance_valid(p2) and p2 is Node else root",
+		"\tstatic func visual_create(vars: Dictionary, owned: Array, root: Node, name: String, kind: String, parent_kind: String, text, color, pos, size) -> void:",
+		"\t\tvar par: Node = _v_parent(root, parent_kind, owned)",
+		"\t\tif par == null:",
+		"\t\t\treturn",
+		"\t\tvar col: Color = color if color is Color else Color(1, 1, 1, 1)",
+		"\t\tvar p: Vector2 = pos if pos is Vector2 else Vector2.ZERO",
+		"\t\tvar sz: Vector2 = size if size is Vector2 else Vector2(100, 40)",
+		"\t\tvar node: Node = null",
+		"\t\tmatch kind:",
+		"\t\t\t\"rect\":",
+		"\t\t\t\tvar r := ColorRect.new()",
+		"\t\t\t\tr.color = col",
+		"\t\t\t\tr.size = Vector2(maxf(1.0, sz.x), maxf(1.0, sz.y))",
+		"\t\t\t\tr.position = p",
+		"\t\t\t\tr.mouse_filter = Control.MOUSE_FILTER_IGNORE",
+		"\t\t\t\tnode = r",
+		"\t\t\t\"line\":",
+		"\t\t\t\tvar l := Line2D.new()",
+		"\t\t\t\tl.points = PackedVector2Array([Vector2.ZERO, sz])",
+		"\t\t\t\tl.width = 6.0",
+		"\t\t\t\tl.default_color = col",
+		"\t\t\t\tl.position = p",
+		"\t\t\t\tl.z_index = 90",
+		"\t\t\t\tnode = l",
+		"\t\t\t\"circle\":",
+		"\t\t\t\tvar c := Line2D.new()",
+		"\t\t\t\tvar pts := PackedVector2Array()",
+		"\t\t\t\tvar rad: float = maxf(4.0, sz.x)",
+		"\t\t\t\tfor i in range(25):",
+		"\t\t\t\t\tpts.append(Vector2(cos(TAU * float(i) / 24.0), sin(TAU * float(i) / 24.0)) * rad)",
+		"\t\t\t\tc.points = pts",
+		"\t\t\t\tc.width = maxf(2.0, sz.y if sz.y > 0.0 else 4.0)",
+		"\t\t\t\tc.default_color = col",
+		"\t\t\t\tc.position = p",
+		"\t\t\t\tc.z_index = 90",
+		"\t\t\t\tnode = c",
+		"\t\t\t_:",
+		"\t\t\t\tvar lb := Label.new()",
+		"\t\t\t\tlb.text = str(text)",
+		"\t\t\t\tlb.add_theme_font_size_override(\"font_size\", int(maxf(10.0, sz.y)))",
+		"\t\t\t\tlb.add_theme_color_override(\"font_color\", col)",
+		"\t\t\t\tlb.position = p",
+		"\t\t\t\tlb.z_index = 100",
+		"\t\t\t\tlb.mouse_filter = Control.MOUSE_FILTER_IGNORE",
+		"\t\t\t\tnode = lb",
+		"\t\tif node == null:",
+		"\t\t\treturn",
+		"\t\tpar.add_child(node)",
+		"\t\tvars[name] = node",
+		"\t\towned.append(node)",
+		"\tstatic func visual_set(vars: Dictionary, name: String, prop: String, value) -> void:",
+		"\t\tvar n = vars.get(name, null)",
+		"\t\tif not is_instance_valid(n):",
+		"\t\t\treturn",
+		"\t\tmatch prop:",
+		"\t\t\t\"pos\":",
+		"\t\t\t\tif n is Node2D or n is Control:",
+		"\t\t\t\t\tn.position = value if value is Vector2 else Vector2.ZERO",
+		"\t\t\t\"color\":",
+		"\t\t\t\tvar c: Color = value if value is Color else Color(1, 1, 1, 1)",
+		"\t\t\t\tif n is ColorRect:",
+		"\t\t\t\t\tn.color = c",
+		"\t\t\t\telif n is Line2D:",
+		"\t\t\t\t\tn.default_color = c",
+		"\t\t\t\telif n is Label:",
+		"\t\t\t\t\tn.add_theme_color_override(\"font_color\", c)",
+		"\t\t\t\telif n is CanvasItem:",
+		"\t\t\t\t\tn.modulate = c",
+		"\t\t\t\"text\":",
+		"\t\t\t\tif n is Label:",
+		"\t\t\t\t\tn.text = str(value)",
+		"\t\t\t\"width\":",
+		"\t\t\t\tif n is Line2D:",
+		"\t\t\t\t\tn.width = float(value)",
+		"\t\t\t\"visible\":",
+		"\t\t\t\tif n is CanvasItem:",
+		"\t\t\t\t\tn.visible = bool(value)",
+		"\t\t\t\"scale\":",
+		"\t\t\t\tif n is Node2D or n is Control:",
+		"\t\t\t\t\tn.scale = value if value is Vector2 else Vector2.ONE",
+		"\t\t\t\"rotate\":",
+		"\t\t\t\tif n is Node2D or n is Control:",
+		"\t\t\t\t\tn.rotation = float(value)",
+		"\tstatic func visual_delete(vars: Dictionary, owned: Array, name: String) -> void:",
+		"\t\tif name.is_empty():",
+		"\t\t\tfor n in owned:",
+		"\t\t\t\tif is_instance_valid(n):",
+		"\t\t\t\t\tn.queue_free()",
+		"\t\t\towned.clear()",
+		"\t\t\treturn",
+		"\t\tvar n = vars.get(name, null)",
+		"\t\tif is_instance_valid(n):",
+		"\t\t\tvar par = n.get_parent()",
+		"\t\t\tvar idx = owned.find(n)",
+		"\t\t\tif idx >= 0:",
+		"\t\t\t\towned.remove_at(idx)",
+		"\t\t\tif par is CanvasLayer and str(par.name).begins_with(\"MMScreenVfx\") and owned.has(par):",
+		"\t\t\t\towned.erase(par)",
+		"\t\t\t\tpar.queue_free()",
+		"\t\t\telse:",
+		"\t\t\t\tn.queue_free()",
+		"\t\tvars.erase(name)",
+		"\tstatic func audio_play(root: Node, path: String, volume: float) -> void:",
+		"\t\tif path.begins_with(\"builtin:\"):",
+		"\t\t\tvar nm := path.substr(8)",
+		"\t\t\tvar snd = SoundManager.get(nm)",
+		"\t\t\tif snd != null and snd.has_method(\"play\"):",
+		"\t\t\t\tsnd.volume_db = linear_to_db(clampf(volume, 0.001, 4.0))",
+		"\t\t\t\tsnd.play()",
+		"\t\t\treturn",
+		"\t\tvar stream: AudioStream = null",
+		"\t\tif ResourceLoader.exists(path):",
+		"\t\t\tvar res = load(path)",
+		"\t\t\tif res is AudioStream:",
+		"\t\t\t\tstream = res",
+		"\t\telif FileAccess.file_exists(path):",
+		"\t\t\tif path.ends_with(\".ogg\"):",
+		"\t\t\t\tstream = AudioStreamOggVorbis.load_from_file(path)",
+		"\t\t\telif path.ends_with(\".mp3\"):",
+		"\t\t\t\tstream = AudioStreamMP3.load_from_file(path)",
+		"\t\t\telif path.ends_with(\".wav\"):",
+		"\t\t\t\tstream = AudioStreamWAV.load_from_file(path)",
+		"\t\tif stream == null:",
+		"\t\t\treturn",
+		"\t\tvar ap := AudioStreamPlayer.new()",
+		"\t\tap.stream = stream",
+		"\t\tap.volume_db = linear_to_db(clampf(volume, 0.001, 4.0))",
+		"\t\troot.add_child(ap)",
+		"\t\tap.finished.connect(ap.queue_free)",
+		"\t\tap.play()",
+		"",
+	]
 
 func _player_config_json(p: Dictionary) -> Dictionary:
 	var d := {
@@ -3203,14 +4453,32 @@ func _v4_validate_expr(expr: String, where: String, errs: Array) -> void:
 		errs.append(where + "：" + e)
 
 
+func _v4_validate_var(name: String, where: String, errs: Array) -> void:
+	var s := name.strip_edges()
+	var rv := RegEx.new()
+	rv.compile("^[A-Za-z_][A-Za-z0-9_]*$")
+	if rv.search(s) == null:
+		errs.append("%s：变量名只能用英文/数字/下划线且不能以数字开头：%s" % [where, s])
+
+
+func _v4_validate_args(args: String, expected: int, where: String, errs: Array) -> void:
+	var parts := _split_args(args)
+	if parts.is_empty():
+		return
+	if expected > 0 and parts.size() != expected:
+		errs.append("%s：参数个数不符（需要 %d 个，逗号分隔；当前 %d 个）" % [where, expected, parts.size()])
+	for p in parts:
+		_v4_validate_expr(str(p), where + " 参数", errs)
+
+
 func _v4_validate_stmts(blocks: Array, where: String, errs: Array, in_effect: bool) -> void:
-	var allowed_in_effect := ["set_prop", "force", "var_set", "var_add", "if_expr", "repeat", "wait"]
+	var allowed_in_effect := ["set_prop", "force", "var_set", "var_add", "if_expr", "repeat", "wait", "list_new", "list_add", "list_set", "list_remove", "list_clear", "list_foreach", "obj_set", "visual_create", "visual_set", "visual_delete", "audio"]
 	for st in blocks:
 		if not (st is Dictionary):
 			continue
 		var t := str(st.get("type", "effect"))
 		if in_effect and not allowed_in_effect.has(t):
-			errs.append("%s：自定义效果里只能放原语积木（设置属性/施加力/变量/如果表达式/重复/等待），不能放「%s」" % [where, t])
+			errs.append("%s：自定义效果里只能放原语积木（设置属性/施加力/变量/列表/对象/如果表达式/重复/等待/视觉/音频），不能放「%s」" % [where, t])
 		match t:
 			"if_expr":
 				_v4_validate_expr(str(st.get("expr", "true")), where + " 如果表达式", errs)
@@ -3235,20 +4503,84 @@ func _v4_validate_stmts(blocks: Array, where: String, errs: Array, in_effect: bo
 				_v4_validate_expr(str(st.get("expr2", "0")), where + " 力度", errs)
 				_v4_validate_expr(str(st.get("expr3", "0.1")), where + " 时间", errs)
 			"var_set", "var_add":
-				var vn := str(st.get("opt", "x")).strip_edges()
-				var rv := RegEx.new()
-				rv.compile("^[A-Za-z_][A-Za-z0-9_]*$")
-				if rv.search(vn) == null:
-					errs.append("%s：变量名只能用英文/数字/下划线且不能以数字开头：%s" % [where, vn])
+				_v4_validate_var(str(st.get("opt", "x")), where, errs)
 				_v4_validate_expr(str(st.get("expr", "0")), where + " 变量", errs)
 			"attach_fx":
 				if in_effect:
 					errs.append("%s：自定义效果里不能挂载另一个效果" % where)
 				else:
 					var eid := str(st.get("opt", ""))
-					if eid.is_empty() or _find_effect(eid).is_empty():
+					var fx := _find_effect(eid)
+					if eid.is_empty() or fx.is_empty():
 						errs.append("%s：挂载效果没有选中存在的自定义效果（先在上方新建效果）" % where)
+					elif not ATTACH_TARGET_KEYS.has(str(st.get("target", "ball"))):
+						errs.append("%s：挂载目标只能是 球/我/对方球员/我方队伍/对方队伍" % where)
+					else:
+						_v4_validate_args(str(st.get("args", "")), _effect_param_names(fx).size(), "%s 挂载参数" % where, errs)
 					_v4_validate_expr(str(st.get("expr", "3")), where + " 效果时长", errs)
+			"native":
+				var spec := _native_spec(str(st.get("opt", "")))
+				if not NATIVE_ACTIONS.has(spec):
+					errs.append("%s：未知原生动作 %s" % [where, str(st.get("opt", ""))])
+				var types: Array = spec.get("types", [])
+				if not types.is_empty() and not types.has(str(st.get("opt2", ""))):
+					errs.append("%s：原生动作类型不合法：%s" % [where, str(st.get("opt2", ""))])
+				var ne := str(spec.get("expr", ""))
+				if not ne.is_empty():
+					_v4_validate_expr(str(st.get("expr", ne)), where + " 原生动作", errs)
+			"native_ai":
+				if not NATIVE_AI_KEYS.has(str(st.get("opt", "ai"))):
+					errs.append("%s：未知超类调用 %s" % [where, str(st.get("opt", ""))])
+			"list_new", "list_clear":
+				_v4_validate_var(str(st.get("opt", "list")), where, errs)
+			"list_add":
+				_v4_validate_var(str(st.get("opt", "list")), where, errs)
+				_v4_validate_expr(str(st.get("expr", "0")), where + " 列表值", errs)
+			"list_set":
+				_v4_validate_var(str(st.get("opt", "list")), where, errs)
+				_v4_validate_expr(str(st.get("expr", "0")), where + " 列表下标", errs)
+				_v4_validate_expr(str(st.get("expr2", "0")), where + " 列表值", errs)
+			"list_remove":
+				_v4_validate_var(str(st.get("opt", "list")), where, errs)
+				_v4_validate_expr(str(st.get("expr", "0")), where + " 列表下标", errs)
+			"list_foreach":
+				_v4_validate_var(str(st.get("opt", "list")), where + " 遍历列表", errs)
+				_v4_validate_var(str(st.get("opt2", "item")), where + " 遍历变量", errs)
+				_v4_validate_stmts(st.get("body", []), where, errs, in_effect)
+			"obj_set":
+				_v4_validate_var(str(st.get("opt", "obj")), where, errs)
+				if not OBJ_TARGET_KEYS.has(str(st.get("target", "ball"))):
+					errs.append("%s：未知对象目标 %s" % [where, str(st.get("target", ""))])
+			"call_fn":
+				if in_effect:
+					errs.append("%s：自定义效果里不能调用自定义函数" % where)
+				else:
+					var fn := _find_function(str(st.get("opt", "")))
+					if fn.is_empty():
+						errs.append("%s：调用函数没有选中存在的函数（先在上方新建函数）" % where)
+					else:
+						_v4_validate_args(str(st.get("args", "")), _func_param_names(str(fn.get("params", ""))).size(), "%s 调用[%s]" % [where, str(fn.get("name", ""))], errs)
+			"visual_create":
+				_v4_validate_var(str(st.get("opt", "v1")), where, errs)
+				if not VISUAL_PARENT_KEYS.has(str(st.get("target", "map"))):
+					errs.append("%s：未知视觉父级 %s" % [where, str(st.get("target", ""))])
+				if not VISUAL_KIND_KEYS.has(str(st.get("kind", "text"))):
+					errs.append("%s：未知视觉类型 %s" % [where, str(st.get("kind", ""))])
+				_v4_validate_expr(str(st.get("text", "\"文字\"")), where + " 文字内容", errs)
+				_v4_validate_expr(str(st.get("color", "Color(\"#ffcc33\")")), where + " 颜色", errs)
+				_v4_validate_expr(str(st.get("expr", "Vector2(100, 100)")), where + " 位置", errs)
+				_v4_validate_expr(str(st.get("expr2", "Vector2(220, 40)")), where + " 大小", errs)
+			"visual_set":
+				_v4_validate_var(str(st.get("opt", "v1")), where, errs)
+				if not VISUAL_SET_KEYS.has(str(st.get("target", "pos"))):
+					errs.append("%s：未知视觉属性 %s" % [where, str(st.get("target", ""))])
+				_v4_validate_expr(str(st.get("expr", "Vector2(100, 100)")), where + " 视觉新值", errs)
+			"visual_delete":
+				if str(st.get("target", "one")) != "all":
+					_v4_validate_var(str(st.get("opt", "v1")), where, errs)
+			"audio":
+				_v4_validate_expr(str(st.get("expr", "\"builtin:ice\"")), where + " 音频路径", errs)
+				_v4_validate_expr(str(st.get("expr2", "1.0")), where + " 音量", errs)
 			"effect":
 				pass
 			_:
@@ -3327,8 +4659,30 @@ func _validate_project(p: Dictionary) -> Array:
 				_v4_validate_stmts(h.get("blocks", []), "事件[" + str(h.get("event", "")) + "]", errs, false)
 		for fx in p.get("effects", []):
 			if fx is Dictionary:
-				for ph in ["on_create", "on_frame", "on_end"]:
-					_v4_validate_stmts(fx.get(ph, []), "效果[" + str(fx.get("name", "")) + "]." + str(ph), errs, true)
+				var pnames_seen := []
+				for pp in str(fx.get("params", "")).split(","):
+					var pn := pp.strip_edges()
+					if pn.is_empty():
+						continue
+					_v4_validate_var(pn, "效果[%s] 参数" % str(fx.get("name", "")), errs)
+					if pnames_seen.has(pn):
+						errs.append("效果[%s]：参数名重复：%s" % [str(fx.get("name", "")), pn])
+					pnames_seen.append(pn)
+				for item in EFFECT_PHASES:
+					var ph := str(item[0])
+					_v4_validate_stmts(fx.get(ph, []), "效果[" + str(fx.get("name", "")) + "]." + ph, errs, true)
+		for fn in p.get("functions", []):
+			if fn is Dictionary:
+				for pp2 in str(fn.get("params", "")).split(","):
+					var pn2 := pp2.strip_edges()
+					if pn2.is_empty():
+						continue
+					var reserved2 := ["own", "other", "target", "delta", "player", "ball", "team", "self", "type"]
+					if reserved2.has(pn2):
+						errs.append("函数[%s]：参数名不能叫 %s（保留名）" % [str(fn.get("name", "")), pn2])
+					else:
+						_v4_validate_var(pn2, "函数[%s] 参数" % str(fn.get("name", "")), errs)
+				_v4_validate_stmts(fn.get("body", []), "函数[" + str(fn.get("name", "")) + "]", errs, false)
 		script = _generate_action_script(p)
 	if script.find("func ") == -1:
 		errs.append("动作脚本里没有函数（事件帽子/高级脚本为空）")
