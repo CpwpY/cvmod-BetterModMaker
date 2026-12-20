@@ -1,11 +1,11 @@
-# 模组工坊（BetterModMaker）v4.0.3
+# 模组工坊（BetterModMaker）v4.1.0
 
 游戏内 mod 制作工具：**Scratch 式积木画布 + 第一性原理原语层**。既能用预设积木/原版角色模板快速做球员 mod，也能用「表达式 / 变量 / 对象属性读写 / 施加力 / 自定义效果（Buff）/ 跟随连线」这些原语**造出全新的技能效果**。
 
 - 入口：**设置 → Mod → 「模组工坊（BetterModMaker）」**
 - 适配：赛博排球 0.70+（0.70.3 实测）
 - 作者：CPY
-- 版本：4.0.3（2026-12-20）
+- 版本：4.1.0（2026-12-20）
 - 只做本机单机可用的 mod。
 
 ## 4.0 新增/改动
@@ -23,6 +23,53 @@
   - **跟随连线** 效果块：从球连到我的 Line2D，持续 N 秒自动跟随（用于链/缠绕这类视觉）。
 - **模板仍只来自原版**：原版 9 个非标准角色（建造者/钩爪/吃豆人/自由人/追击/冰/冲击波/狂暴/射手）+ 空球员 + 规则示例（非原版角色）+ **原语层示例：减速场（新效果，非原版/非玩家mod）**；不使用玩家自制 mod 当模板，界面/说明里不出现玩家 mod 名字。
 - **造墙 / 吃豆** 保留（0.3.1 加入）。
+
+## 4.1 新增：1–6 六类自由度全部补上
+
+### 1) 原生动作原语（`native` 积木）
+
+一个「原生动作」积木 + 下拉选择，直接调用游戏 `ActionNode`/`Player` 的原生方法：
+- `jump(力度)`、`dash(方向 Vector2)`、`dash_target_ball()`、`dash_ball()`、`up_dash()`、`down_dash()`、`dash_team()`；
+- `atk_rpc(类型)`（`Normal/Kill/HighPass/HighUnPass`）、`dig_rpc(类型)`（`Defend/Atk/PassBall/DropBall`）、`high_atk(类型)`；
+- `AI_atk(类型)`、`AI_dig()`、`AI_block()`；
+- `move(x)`、`move_default(偏移)`、`move_under_ball(偏移)`、`move_ball(偏移)`、`move_defend()`、`move_ready_atk(偏移)`、`ready_order_atk(缓冲)`、`protect_akter(偏移)`、`set_defend(布尔)`。
+
+### 2) AI 事件与钩子
+
+新事件帽子：**当 AI 决策 `ai()`**、**当 AI 总控 `AI()`**、**当二传 `second_ball()`**、**当 AI 扣球 `AI_atk(type)`**、**当 AI 接球 `AI_dig()`**、**当 AI 拦网 `AI_block()`**、**当高球处理 `high_atk(type)`**、**当对方三触 `enemy_third()`**。
+- 这些事件默认**不自动跑原生逻辑**（由你决定）；要保留原生行为就加一块 **「沿用原生 AI：super.xxx」**（`native_ai`）积木，生成 `super.ai()` / `super.AI()` / `super.second_ball()` / `super.AI_atk()` …；
+- `AI_atk`/`high_atk` 的事件参数 `type` 存在 `$type` 里（`Player.AtkType` 整数）；
+- 再配合原生动作块，就能做“自己决定 AI 怎么打”的角色，而不只是放技能。
+
+### 3) 列表 / 对象引用 / 自定义函数
+
+- **列表**：`新建列表 $list`、`列表添加`、`列表设第 N 项 = 值`、`列表删除第 N 项`、`清空列表`、`遍历列表（每项存入 $item）`；表达式里用 `$list[0]`、`$list.size()`、`$list.has(x)`、`$list.find(x)`、`$list.append(x)`。列表可以存数字/字符串/对象。
+- **对象引用**：`设置对象变量 $obj = 球 / 我 / 对方球员 / 我方队伍 / 对方队伍 / 关卡 LevelManager / 效果目标`；之后用 `$obj.global_position`、`$obj.velocity`、`$obj.score` 等（白名单属性）访问。可把 `$obj` 加进列表 / 传给函数。
+- **自定义函数**：画布上方「＋ 新建函数」——名字、参数（逗号分隔，如 `a,b`）、函数体；函数内用 `$a`/`$b`。事件/其它函数里用「调用自定义函数」并传参（逗号分隔表达式）。函数是生成脚本里 ActionNode 的方法，可调用原生动作、列表/对象、视觉/音频、挂效果，里面有 `wait` 会自动 `await`；支持函数间调用。
+
+### 4) 节点 / 绘制 / 音频原语
+
+- **创建视觉节点**：文字 `Label`、矩形 `ColorRect`、线段 `Line2D`、圆 `Line2D`；父级可选 **地图（世界坐标）/ 球 / 我 / 屏幕 UI（CanvasLayer 60）**；变量名存节点（如 `$v1`）；内容/颜色/位置/大小都是表达式：`"文字"`、`Color("#ffcc33")`、`Vector2(100,100)`、`Vector2(220,40)`。
+- **修改视觉节点**：属性 位置/颜色/文字/宽度/可见/缩放/旋转，新值为表达式；**删除视觉节点**：删除指定变量节点或本效果/事件创建的全部视觉。
+- **播放音频/音效**：内置 `"builtin:hunter"`/`"builtin:claw"`/`"builtin:eater"`/`"builtin:builder"`/`"builtin:ice"`/`"builtin:shooter"`/`"builtin:shootered"`；自定义音频用字符串路径 `"res://..."` 或 `"user://..."`（`.ogg` / `.mp3` / `.wav`），音量表达式（1.0 默认）。
+- 事件创建/修改的视觉在 ActionNode 销毁时自动清理；效果创建的视觉在该效果结束/销毁时自动清理（`on_end` 后释放）。
+
+### 5) 自定义效果 4.1：参数 + 6 个回调 + 更多挂载目标
+
+- **参数**：效果头部「参数」填逗号分隔名字（如 `power,factor`）；挂载积木的「参数」按顺序传表达式（如 `800, 0.9`）；效果里用 `$power` / `$factor`；没传到的参数为 `null`（表达式里按 0 处理由你控制）。
+- **6 个阶段/回调**：`当创建`、`每帧`、`结束时`、**`当我的扣球出球`**（`on_attack`，由 ActionNode 的 `player_atk_add_force` 触发，没有 atk 事件时也会自动生成一个通知钩子）、**`当球触球/被击中`**（`on_touch`，`ball.hit_times` 变化）、**`当球落地`**（`on_land`，`ball.is_falled` 变 true）。
+- **挂载目标**：`球`、`我`、`对方球员`、`我方队伍`、`对方队伍`；队伍目标时效果节点挂在“我”身上（避免塞进 Team 的子节点），但效果里的 `target` 指向那个 Team。
+- 效果内可用：`ball/player/own/other/target/delta`、`$变量`、`$参数`；只允许原语积木（设置属性/施加力/变量/列表/对象/如果表达式/重复/等待/视觉/音频）。
+
+### 6) 更多事件
+
+新事件帽子：**当球被击中/触球**、**当球落地**、**当分数变化**、**当回合开始（发球）**、**当回合结束（得分）**。
+- 这些由每个 `_process` 轮询状态变化触发（约 1 帧延迟）：`ball.hit_times` 变化（且非发球）、`ball.is_falled` 变 true、`own.score/other.score` 变化、`ball.is_service` 变 true；
+- 有这些事件或「每帧」事件时，生成脚本会覆盖 `_ready`/`OnStateChange` 让 `_process` **在手动操作时也运行**（并先 `super(delta)` 跑原生 AI），不再只在 AI 状态跑。
+
+### 4.1 示例模板
+
+新增原创模板 **「4.1 示例：原生动作 + AI 钩子 + 列表 + 视觉（原创）」**（`MyV41Demo`，非原版角色、非玩家 mod），一次演示：技能时建屏幕文字/播内置音效/原生 `jump`/调用自定义函数/挂带参数效果；`ai()` 里 `super.ai()` 兜底 + 条件 `move_under_ball`；`ball_hit` 事件把触球次数加进列表并更新文字；`atk`/`AI_atk` 挂效果 + `super.AI_atk()`；效果 `fx_touch` 带参数 `tag`，在 `on_attack/on_touch/on_land/on_end` 里播音频/建/改/删文字。模板总数 **13**（原版 9 + 空 + 规则示例 + 减速场 + 4.1 示例）。
 
 ## 4.0.1 登录修复（重要）
 
@@ -102,6 +149,15 @@
 - 拖拽悬停高亮/插入线逻辑测试；画布/效果区 970×600 适配 1000×625；截图检查。
 - **未在真实鼠标下逐种拖拽手拖验证**（拖拽预览/插入线代码走 Godot 原生 drag/drop，逻辑已测）；**原生文件选择器无法在 headless 测试**（JPG 读取与拖入已测）；完整 GitHub 浏览器授权首次需实际点一下；攻击 Buff/钩爪/追击/射手/自由人只编译，未逐个真机放招。
 
+## 实测（v4.1.0）
+
+- 13 个模板生成脚本全部 `GDScript.reload` err=0；
+- v4.1 示例模板：校验 0 错、编译 0；安装进「发球教程」后：按技能 → 屏幕文字 `4.1 技能!` 出现、`hits` 列表建立、自定义函数写 `cur=2.0`、效果 `fx_touch` 挂到球（参数 `tag=触球`、持续 4s）；`ball.hit_times+1` → `hits=[1]`、HUD 变 `触球 1`、效果 `on_touch` 创建第二个文字并播音频；`ball.is_falled=true` → `on_land`；`AI_atk()` 事件 → `n=1.0`；4.3s 后效果节点与效果创建的视觉被释放，事件创建 HUD 保留；
+- 回调/参数/队伍目标测试（临时项目）：`fx_touch` 取参数 `p=7`；`attach_fx` 到 `enemy_team` 后效果节点挂在球员下、`target` 是 Team、无 `child_exiting_tree` 报错；无 atk 事件时自动生成 `player_atk_add_force` 通知，`on_attack` 写入 `x=7.0`；`on_touch` hits=1.0；`on_land` landed=1.0；`on_end` 把 `ball.resistance` 设为 1.5；`call_fn` 写 `called=5.0`、列表 `[1]`；
+- 编辑器 UI：13 类新积木全部能添加/渲染/保存/校验/编译通过；函数区/效果 6 阶段/参数/新事件帽子/新调色板分组正常；`v41_demo` 模板原语层弹窗可打开；生成脚本含 `MMTools`、`_mm_fn_*`、`MMEffect_*`、`_mm_attach_fx_*`、`_mm_notify_fx`；
+- 公式/表达式：新增字符串/`Color`/`and/or/not`/`$obj.属性`/`$list[...]` 白名单与校验；`$` 替换不再强转 float，支持对象/列表。
+- **未逐个真机验证**：AI 的 `ai()/second_ball()/AI_dig()/AI_block()/high_atk()/enemy_third()` 仅编译 + `AI_atk` 运行时验证；原生 `atk_rpc/dig_rpc/dash*` 等动作大多只编译 + `jump`/`move_under_ball` 运行时验证；自定义音频 `res://`/`user://` 只编译（内置音效运行时验证）。
+
 ## 已知限制（v4.0）
 
 - 表达式是**白名单校验的文本输入框**，不是可拖的 reporter 块；没有列表/字典、自定义积木函数、遍历、与或非积木（表达式里可写 `and/or/not` 吗？当前不保证，建议用 `如果表达式` 嵌套）；
@@ -112,13 +168,25 @@
 - 通用「时间停止」效果块保留但无模板、不绑定任何玩家 mod；如不需要可删；
 - 模板只含原版角色 + 空 + 规则示例 + 本工坊原创的原语示例（减速场），不含玩家 mod。
 
+## 已知限制（v4.1）
+
+- 自定义函数**没有返回值/类型声明**，参数只能通过 `$参数名` 读取；所有函数/事件/效果共用各自上下文的 `_mm_vars`（函数被嵌套调用会覆盖同名变量）；函数里 `target` 为 null；**效果里不能调用自定义函数**（会破坏效果内的 `_mm_vars`/异步语义）；
+- 列表/对象存在变量字典里，没有独立类型检查；对象属性/方法仍走白名单，不能访问任意字段；表达式不是 reporter 积木，仍是文本输入框；
+- AI 事件是方法覆盖：`ai()/AI()/second_ball()/...` 默认不跑原生，需要自己放 `native_ai`；AI 在多人/不同难度下的行为未逐个真机验证；AI 事件只编译通过（`AI_atk` 运行时验证）；
+- 视觉原语只支持 Label/ColorRect/Line2D（文字/矩形/线/圆），没有任意 Control、动画/Tween 积木、图片贴图；世界坐标 vs 屏幕坐标按父级区分，球/我作为父级时位置是局部坐标；每个「创建视觉」都新建节点，没做对象池；事件创建的视觉直到 ActionNode 销毁或手动删除；
+- 音频：内置音效走 `SoundManager`；自定义音频依赖 `res://` 已导入资源或 `user://` 下真实存在的 ogg/mp3/wav 文件，路径写错会静默不播；不提供音频文件打包进 mod 的流程；
+- 新事件（ball_hit/ball_land/score/round_start/round_end）靠每帧轮询，约 1 帧延迟；`ball_hit` 只认 `hit_times` 变化且球不是发球，触球类型/是谁触的还需用 `ball.atker`/`ball.hit_times` 自己判断；`round_end` 与 `score` 同一触发（得分时）；
+- 效果 `on_touch`/`on_land` 也是每帧轮询；`on_attack` 只在我的 `player_atk_add_force` 触发（不覆盖对方或原生 Buff 内部攻击）；没有“被击中/拦网成功/发球得分”等更细的 Buff 回调；效果参数无默认值、无类型；
+- 队伍目标的效果节点挂在“我”身上（不是 Team 子节点，避免破坏 Team 子节点管理），`target` 指向 Team；
+- 视觉/回调仍只允许原语块在效果里；`native`/`native_ai`/`call_fn`/`attach_fx` 不允许放进效果；函数/对象/列表/4.1 事件组合较复杂，真机长局稳定性（尤其 `_ready`/`OnStateChange` 覆盖与原生 AI 共存）还需多打几局确认。
+
 ## 作者 / 版本
 
 | 项 | 内容 |
 |---|---|
 | 名称 | 模组工坊（BetterModMaker） |
 | 作者 | CPY |
-| 版本 | 4.0.3 |
+| 版本 | 4.1.0 |
 | 日期 | 2026-12-20 |
 | 适配 | 赛博排球 0.70.3（0.70+） |
 
