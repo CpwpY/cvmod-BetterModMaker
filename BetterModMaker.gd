@@ -10,6 +10,29 @@ const PROJECTS := "user://BetterModMaker/projects"
 const EXPORTS := "user://BetterModMaker/exports"
 const BACKUPS := "user://BetterModMaker/backups"
 const ACCOUNT_PATH := "user://BetterModMaker/account.json"
+const AI_CONFIG_PATH := "user://BetterModMaker/ai_config.json"
+const AI_SNAPSHOTS := "user://BetterModMaker/snapshots"
+const AI_UI_Z := 112
+const AI_HTTP_TIMEOUT := 300.0
+const AI_TEST_TIMEOUT := 60.0
+const AI_DEFAULT_PROVIDER := "deepseek"
+const AI_PROVIDERS := [
+	{"id": "deepseek", "name": "DeepSeek（默认）", "base_url": "https://api.deepseek.com", "model": "deepseek-chat"},
+	{"id": "openai", "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+	{"id": "openrouter", "name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "model": "deepseek/deepseek-chat"},
+	{"id": "custom", "name": "自定义（OpenAI 兼容）", "base_url": "", "model": ""},
+]
+# AI 生成的进阶脚本额外禁止：本地文件/环境/敏感配置/系统类反射（比手工高级脚本更严，保护 API key 与 GitHub 登录态）
+const AI_EXTRA_HARD := [
+	"account.json", "ai_config.json", "BetterModMaker/account",
+	"BetterModMaker", "GameCanvs", "_account", "ai_config",
+	"OS.", "static var", "static func", "class_name", "@tool",
+	"FileAccess", "DirAccess", "ConfigFile", "ResourceLoader.load", "ResourceSaver", "ProjectSettings.",
+	"Engine.", "ClassDB.", "JavaScriptBridge", "get_node", "get_tree", "find_child", "get_parent",
+	"load(", "preload(",
+	"HTTPRequest", "HTTPClient", "WebSocketPeer", "WebSocketMultiplayerPeer",
+	"StreamPeerTCP", "StreamPeerTLS", "UDPServer", "PacketPeerUDP",
+]
 const MODS_DIR := "user://mods"
 const SETTINGS_PAGE := "Mod"
 const SETTINGS_BTN_NAME := "BetterModMaker_Button"
@@ -206,6 +229,49 @@ var _device_started_at := 0.0
 var _modal_kind := ""
 var _hid_game_chat := false
 
+# ---- AI 助手（BYOK）----
+var _ai_config: Dictionary = {}
+var _ai_layer: CanvasLayer
+var _ai_root: Control
+var _ai_panel: PanelContainer
+var _ai_content: VBoxContainer
+var _ai_view := "chat"
+var _ai_messages: Array = []
+var _ai_history: Array = []
+var _ai_draft: Dictionary = {}
+var _ai_draft_reply := ""
+var _ai_draft_notes := ""
+var _ai_draft_summary := ""
+var _ai_draft_valid := false
+var _ai_draft_cover_missing := false
+var _ai_draft_warnings: Array = []
+var _ai_draft_errors: Array = []
+var _ai_busy := false
+var _ai_testing := false
+var _ai_status := ""
+var _ai_turn_id := 0
+var _ai_http: HTTPRequest
+var _ai_stop_requested := false
+var _ai_canceling := false
+var _ai_chat_project_dir := ""
+var _ai_input_text := ""
+var _ai_chat_scroll: ScrollContainer
+var _ai_input: TextEdit
+var _ai_status_label: Label
+var _ai_send_btn: Button
+var _ai_stop_btn: Button
+var _ai_settings_provider: OptionButton
+var _ai_settings_base: LineEdit
+var _ai_settings_model: LineEdit
+var _ai_settings_key: LineEdit
+var _ai_settings_allow_adv: CheckBox
+var _ai_settings_repair: SpinBox
+var _ai_settings_status: Label
+var _ai_usage_total := 0
+var _ai_last_usage: Dictionary = {}
+var _ai_last_snapshot: Dictionary = {}
+var _ai_last_snapshot_dir := ""
+
 
 func apply(_mod_root: String) -> void:
 	_booted = true
@@ -213,6 +279,7 @@ func apply(_mod_root: String) -> void:
 	set_process(true)
 	_ensure_dirs()
 	_load_account()
+	_load_ai_config()
 	_ensure_settings_button()
 
 
@@ -220,6 +287,7 @@ func reset() -> void:
 	_booted = false
 	set_process(false)
 	_device_polling = false
+	_ai_shutdown()
 	_close_modal()
 	_close_dialog()
 	_disconnect_window_drop()
@@ -246,6 +314,8 @@ func uninstall(_mod_root: String) -> void:
 	_device_polling = false
 	if FileAccess.file_exists(ACCOUNT_PATH):
 		DirAccess.remove_absolute(ACCOUNT_PATH)
+	if FileAccess.file_exists(AI_CONFIG_PATH):
+		DirAccess.remove_absolute(AI_CONFIG_PATH)
 
 
 func _process(delta: float) -> void:
@@ -261,7 +331,7 @@ func _process(delta: float) -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [ROOT, PROJECTS, EXPORTS, BACKUPS]:
+	for d in [ROOT, PROJECTS, EXPORTS, BACKUPS, AI_SNAPSHOTS]:
 		DirAccess.make_dir_recursive_absolute(d)
 
 
@@ -497,11 +567,12 @@ func _show_home() -> void:
 	_content.add_child(new_row)
 	new_row.add_child(_btn("＋ 新建球员（空）", _new_empty_player, 190, 44))
 	new_row.add_child(_btn("＋ 从模板新建…", _show_template_modal, 190, 44))
+	new_row.add_child(_btn("AI 对话做 Mod", _ai_new_project, 190, 44))
 	new_row.add_child(_btn("导入本地 mod 上架", _choose_import_dir, 190, 44))
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	new_row.add_child(spacer2)
-	_content.add_child(_label("v0.1：球员积木工坊 + 导入本地 mod 上架（关卡工坊下一版）。全部本机单机，不做联机/联网 mod。", 14, Color(0.65, 0.72, 0.82), true))
+	_content.add_child(_label("4.2：积木工坊 + AI 助手（BYOK，DeepSeek 等 OpenAI 兼容接口，对话生成积木/进阶脚本草稿）+ 导入本地 mod 上架。全部本机单机，不做联机/联网 mod；AI 只出草稿，应用/上架由你确认。", 14, Color(0.65, 0.72, 0.82), true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, 320)
@@ -702,6 +773,7 @@ func _show_editor() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
+	top.add_child(_btn("AI 助手", _open_ai_assistant, 76, 34, 14))
 	top.add_child(_btn("校验", _on_validate_pressed, 56, 34, 14))
 	top.add_child(_btn("保存", _on_save_pressed, 56, 34, 14))
 	if not is_import:
@@ -3902,7 +3974,7 @@ func _generate_action_script(p: Dictionary) -> String:
 	var effects: Array = p.get("effects", []) if p.get("effects", []) is Array else []
 	var functions: Array = p.get("functions", []) if p.get("functions", []) is Array else []
 	var helpers := {"pull_self": false, "shoot": false, "time_stop": false, "eat_ball": false, "build_wall": false, "follow_line": false}
-	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）v4.1", "## 多事件 + AI 钩子 + 原生动作 + 表达式/变量/列表/对象 + 自定义效果/Buff + 节点/音频原语；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}", "var _mm_owned: Array = []", "var _mm_fx: Array = []", "var _mm_poll_ready := false", "var _mm_prev_hit := -1", "var _mm_prev_falled := false", "var _mm_prev_service := false", "var _mm_prev_own := -1", "var _mm_prev_other := -1"]
+	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）v4.2", "## 多事件 + AI 钩子 + 原生动作 + 表达式/变量/列表/对象 + 自定义效果/Buff + 节点/音频原语；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}", "var _mm_owned: Array = []", "var _mm_fx: Array = []", "var _mm_poll_ready := false", "var _mm_prev_hit := -1", "var _mm_prev_falled := false", "var _mm_prev_service := false", "var _mm_prev_own := -1", "var _mm_prev_other := -1"]
 	var seen_events := {}
 	var poll_keys := ["ball_hit", "ball_land", "score", "round_start", "round_end"]
 	var frame_blocks: Array = []
@@ -5522,3 +5594,1397 @@ func _on_dialog_dir(path: String) -> void:
 	_dialog_mode = ""
 	if kind == "import":
 		_on_import_dir_selected(path)
+
+# ============================ AI 助手（BYOK · 对话生成球员 Mod 草稿） ============================
+
+func _ai_default_config() -> Dictionary:
+	return {
+		"provider": AI_DEFAULT_PROVIDER,
+		"base_url": "https://api.deepseek.com",
+		"model": "deepseek-chat",
+		"api_key": "",
+		"allow_advanced": true,
+		"repair_attempts": 2,
+	}
+
+
+func _ai_provider(pid: String) -> Dictionary:
+	for p in AI_PROVIDERS:
+		if str(p.get("id", "")) == pid:
+			return p
+	return AI_PROVIDERS[0]
+
+
+func _load_ai_config() -> void:
+	_ai_config = _ai_default_config()
+	if not FileAccess.file_exists(AI_CONFIG_PATH):
+		return
+	var data = _read_json(AI_CONFIG_PATH)
+	if not (data is Dictionary) or data.is_empty():
+		return
+	for k in ["provider", "base_url", "model", "api_key"]:
+		if data.has(k):
+			_ai_config[k] = str(data.get(k, ""))
+	_ai_config["allow_advanced"] = bool(data.get("allow_advanced", true))
+	_ai_config["repair_attempts"] = clampi(int(data.get("repair_attempts", 2)), 0, 5)
+	if str(_ai_config.get("provider", "")).is_empty():
+		_ai_config["provider"] = AI_DEFAULT_PROVIDER
+	var preset := _ai_provider(str(_ai_config.get("provider", "")))
+	if str(_ai_config.get("base_url", "")).strip_edges().is_empty():
+		_ai_config["base_url"] = str(preset.get("base_url", ""))
+	if str(_ai_config.get("model", "")).strip_edges().is_empty():
+		_ai_config["model"] = str(preset.get("model", ""))
+
+
+func _ai_save_config_disk() -> bool:
+	return _write_json(AI_CONFIG_PATH, _ai_config)
+
+
+func _ai_endpoint(base_url: String) -> String:
+	var b := base_url.strip_edges()
+	if b.is_empty():
+		return ""
+	while b.ends_with("/"):
+		b = b.substr(0, b.length() - 1)
+	if b.ends_with("/chat/completions"):
+		return b
+	return b + "/chat/completions"
+
+
+func _ai_json_parse_text(text: String) -> Variant:
+	var j := JSON.new()
+	if j.parse(text) != OK:
+		return null
+	return j.data
+
+
+func _ai_http_post_json(url: String, headers: Array, body: String, timeout: float = AI_HTTP_TIMEOUT) -> Dictionary:
+	var req := HTTPRequest.new()
+	req.name = "BetterModMaker_AI_HTTP"
+	req.timeout = timeout
+	req.accept_gzip = true
+	req.body_size_limit = -1
+	add_child(req)
+	_ai_http = req
+	_ai_canceling = false
+	var done := {"finished": false, "result": 0, "code": 0, "body": PackedByteArray()}
+	req.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, resp_body: PackedByteArray) -> void:
+		done["finished"] = true
+		done["result"] = result
+		done["code"] = code
+		done["body"] = resp_body
+	)
+	var err := req.request(url, PackedStringArray(headers), HTTPClient.METHOD_POST, body)
+	if err != OK:
+		if _ai_http == req:
+			_ai_http = null
+		req.queue_free()
+		return {"ok": false, "status": 0, "error": "request error %d" % err, "data": {}, "raw": "", "result": err, "canceled": false}
+	# 轮询等待，同时让「停止」/关闭窗口能立刻取消（不能只 await 信号，取消时信号不保证到达）
+	while not bool(done["finished"]):
+		if _ai_canceling:
+			if is_instance_valid(req):
+				req.cancel_request()
+				req.queue_free()
+			if _ai_http == req:
+				_ai_http = null
+			_ai_canceling = false
+			return {"ok": false, "status": 0, "error": "已停止", "data": {}, "raw": "", "result": -1, "canceled": true}
+		await get_tree().process_frame
+	if _ai_http == req:
+		_ai_http = null
+	if is_instance_valid(req):
+		req.queue_free()
+	var result := int(done["result"])
+	var code := int(done["code"])
+	var raw_bytes: PackedByteArray = done["body"]
+	var text := raw_bytes.get_string_from_utf8()
+	var parsed = _ai_json_parse_text(text) if not text.is_empty() else null
+	var data: Dictionary = parsed if parsed is Dictionary else {}
+	var canceled := _ai_canceling
+	_ai_canceling = false
+	if result != HTTPRequest.RESULT_SUCCESS:
+		var errmsg := "已停止" if canceled else "网络错误（代码 %d）：请检查网络、Base URL 或代理设置" % result
+		return {"ok": false, "status": code, "error": errmsg, "data": data, "raw": text, "result": result, "canceled": canceled}
+	return {"ok": code >= 200 and code < 300, "status": code, "error": "", "data": data, "raw": text, "result": result, "canceled": false}
+
+
+func _ai_http_error_text(r: Dictionary) -> String:
+	var st := int(r.get("status", 0))
+	var d: Dictionary = r.get("data", {}) if r.get("data", {}) is Dictionary else {}
+	var m := ""
+	if d.has("error"):
+		var e = d["error"]
+		if e is Dictionary:
+			m = str(e.get("message", ""))
+		elif e is String:
+			m = e
+	if m.is_empty():
+		m = str(r.get("error", ""))
+	if m.length() > 260:
+		m = m.substr(0, 260) + "…"
+	match st:
+		401:
+			return "API key 无效或无权限（HTTP 401）：请检查 AI 设置里的 key 是否填对/是否过期"
+		402:
+			return "模型账户余额不足（HTTP 402）：请到模型商平台充值"
+		403:
+			return "无权限访问（HTTP 403）" + ("：" + m if not m.is_empty() else "")
+		404:
+			return "接口地址或模型不存在（HTTP 404）：请检查 Base URL 和模型名"
+		429:
+			return "请求过于频繁或额度受限（HTTP 429）：请稍后再试"
+	if st >= 500:
+		return "模型服务暂时不可用（HTTP %d）：请稍后再试" % st
+	if st > 0:
+		return "HTTP %d：%s" % [st, m]
+	return m if not m.is_empty() else "网络请求失败"
+
+
+## 调用 OpenAI 兼容的 /chat/completions。不设 max_tokens（不设 token 上限，由模型商默认/账户额度决定）。
+func _ai_call_model(messages: Array, cfg: Dictionary, json_mode: bool = true) -> Dictionary:
+	var base_url := str(cfg.get("base_url", "")).strip_edges()
+	var model := str(cfg.get("model", "")).strip_edges()
+	var key := str(cfg.get("api_key", "")).strip_edges()
+	if base_url.is_empty() or model.is_empty():
+		return {"ok": false, "error": "请先在 AI 设置里填写 Base URL 和模型名", "status": 0, "content": "", "usage": {}, "canceled": false}
+	if key.is_empty():
+		return {"ok": false, "error": "还没有填写 API key：请点右上角「AI 设置」填入你自己的模型 key（BYOK，只存本机）", "status": 0, "content": "", "usage": {}, "canceled": false}
+	var endpoint := _ai_endpoint(base_url)
+	var headers := ["Content-Type: application/json", "Authorization: Bearer " + key, "Accept: application/json"]
+	if base_url.contains("openrouter.ai"):
+		headers.append("X-Title: BetterModMaker")
+		headers.append("HTTP-Referer: https://github.com/CpwpY/cvmod-BetterModMaker")
+	var use_json := json_mode
+	var r: Dictionary = {}
+	for attempt in range(2):
+		var body := {"model": model, "messages": messages, "stream": false}
+		if use_json:
+			body["response_format"] = {"type": "json_object"}
+		r = await _ai_http_post_json(endpoint, headers, JSON.stringify(body), AI_HTTP_TIMEOUT)
+		if bool(r.get("canceled", false)):
+			return {"ok": false, "error": "已停止", "status": 0, "content": "", "usage": {}, "canceled": true}
+		if not bool(r.get("ok", false)) and use_json and int(r.get("status", 0)) in [400, 422]:
+			var low := (str(r.get("raw", "")) + " " + str(r.get("error", ""))).to_lower()
+			if low.contains("response_format") or low.contains("json_object") or low.contains("json mode") or low.contains("format"):
+				use_json = false
+				continue
+		break
+	if not bool(r.get("ok", false)):
+		return {"ok": false, "error": _ai_http_error_text(r), "status": int(r.get("status", 0)), "content": "", "usage": {}, "canceled": false}
+	var d: Dictionary = r.get("data", {}) if r.get("data", {}) is Dictionary else {}
+	if d.has("error"):
+		var e = d["error"]
+		var em := ""
+		if e is Dictionary:
+			em = str(e.get("message", ""))
+		elif e is String:
+			em = e
+		if em.is_empty():
+			em = str(e)
+		return {"ok": false, "error": "模型返回错误：" + em.substr(0, 300), "status": int(r.get("status", 0)), "content": "", "usage": {}, "canceled": false}
+	var content := ""
+	var choices = d.get("choices", [])
+	if choices is Array and not choices.is_empty() and choices[0] is Dictionary:
+		var choice: Dictionary = choices[0]
+		var msg = choice.get("message", {})
+		if msg is Dictionary:
+			var c = msg.get("content", "")
+			if c is String:
+				content = c
+			elif c is Array:
+				for part in c:
+					if part is Dictionary and part.has("text"):
+						content += str(part.get("text", ""))
+					elif part is String:
+						content += part
+		else:
+			content = str(choice.get("text", ""))
+	if content.strip_edges().is_empty():
+		return {"ok": false, "error": "模型没有返回内容（可能是模型名不对、被限流或响应异常）", "status": int(r.get("status", 0)), "content": "", "usage": {}, "canceled": false}
+	var usage: Dictionary = d.get("usage", {}) if d.get("usage", {}) is Dictionary else {}
+	var total_tok := int(usage.get("total_tokens", 0))
+	if total_tok > 0:
+		_ai_usage_total += total_tok
+	_ai_last_usage = usage.duplicate()
+	return {"ok": true, "error": "", "status": int(r.get("status", 0)), "content": content, "usage": usage, "canceled": false}
+
+
+func _ai_test_connection_async(cfg: Dictionary) -> Dictionary:
+	var msgs: Array = [{"role": "user", "content": "测试连接：请只回复 OK"}]
+	return await _ai_call_model(msgs, cfg, false)
+
+
+func _ai_extract_json(text: String) -> Dictionary:
+	var t := text.strip_edges()
+	if t.begins_with("```"):
+		var first_nl := t.find("\n")
+		if first_nl >= 0:
+			t = t.substr(first_nl + 1)
+		var end_fence := t.rfind("```")
+		if end_fence >= 0:
+			t = t.substr(0, end_fence)
+		t = t.strip_edges()
+	var parsed = _ai_json_parse_text(t)
+	if parsed is Dictionary:
+		return parsed
+	var a := t.find("{")
+	var b := t.rfind("}")
+	if a >= 0 and b > a:
+		var sub := t.substr(a, b - a + 1)
+		parsed = _ai_json_parse_text(sub)
+		if parsed is Dictionary:
+			return parsed
+	return {}
+
+
+func _ai_project_snapshot_for_ai() -> Dictionary:
+	var snap: Dictionary = _project.duplicate(true)
+	for k in ["cover", "uploaded_repo", "installed", "exported", "exported_repo", "import_source", "delisted_repo"]:
+		snap.erase(k)
+	snap["type"] = "player"
+	if not bool(snap.get("advanced", false)):
+		snap["script"] = ""
+	return snap
+
+
+func _ai_scan_script(script: String) -> Dictionary:
+	var errors: Array = []
+	var warns: Array = []
+	for pat in DANGEROUS_HARD:
+		if script.find(pat) != -1:
+			errors.append("进阶脚本含禁止内容：%s" % pat)
+	for pat in AI_EXTRA_HARD:
+		if script.find(pat) != -1:
+			var msg := "AI 进阶脚本禁止访问本地文件/系统/网络/敏感配置：%s" % pat
+			if not errors.has(msg):
+				errors.append(msg)
+	for pat in DANGEROUS_WARN:
+		if script.find(pat) != -1:
+			warns.append("进阶脚本使用了 %s，请自行确认安全" % pat)
+	var seen := {}
+	var out: Array = []
+	for e in errors:
+		if not seen.has(e):
+			seen[e] = true
+			out.append(e)
+	return {"errors": out, "warnings": warns}
+
+
+func _ai_compile_script(script: String) -> String:
+	var src := script.strip_edges()
+	if src.is_empty():
+		return "脚本为空"
+	if not src.begins_with("extends "):
+		return "脚本必须以 extends ActionNode 开头"
+	var gd := GDScript.new()
+	gd.source_code = script
+	var err := gd.reload()
+	if err != OK:
+		return "GDScript 编译失败：语法/类型错误，或引用了不存在的函数/变量/属性（请对照 ActionNode/Player/Ball 的实际 API 修正后重试）"
+	if not gd.can_instantiate():
+		return "GDScript 无法实例化：请检查继承与方法签名"
+	return ""
+
+
+func _ai_allowed_fields() -> Array:
+	var out: Array = ["display_name", "author", "version", "description", "readme", "advanced", "script", "scripts", "functions", "effects", "event", "blocks", "color", "outline_color"]
+	for k in PLAYER_DEFAULTS.keys():
+		if not out.has(str(k)):
+			out.append(str(k))
+	for k in STAT_RANGES.keys():
+		if not out.has(str(k)):
+			out.append(str(k))
+	return out
+
+
+## 把模型提出的 project 合并到当前项目，规范化 + 校验 + 编译，返回审查结果（不改 _project）。
+func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
+	var d: Dictionary = current.duplicate(true)
+	var allowed := _ai_allowed_fields()
+	var ignored: Array = []
+	for k in proposed.keys():
+		var ks := str(k)
+		if not allowed.has(ks):
+			ignored.append(ks)
+			continue
+		var v = proposed[k]
+		if ks == "advanced":
+			d["advanced"] = bool(v)
+		elif ks in ["scripts", "functions", "effects", "blocks"]:
+			if v is Array:
+				d[ks] = v.duplicate(true)
+			else:
+				ignored.append(ks)
+		elif ks == "script":
+			if v is String:
+				d["script"] = v
+		elif v is Dictionary or v is Array:
+			d[ks] = v.duplicate(true)
+		else:
+			d[ks] = v
+	d["type"] = "player"
+	d["mod_id"] = str(current.get("mod_id", ""))
+	for k in ["cover", "uploaded_repo", "installed", "exported", "exported_repo", "created_at", "updated_at"]:
+		if current.has(k):
+			d[k] = current[k]
+	for k in PLAYER_DEFAULTS.keys():
+		if not d.has(k):
+			d[k] = PLAYER_DEFAULTS[k]
+	if not (d.get("scripts") is Array):
+		d["scripts"] = []
+	if not (d.get("functions") is Array):
+		d["functions"] = []
+	if not (d.get("effects") is Array):
+		d["effects"] = []
+	_normalize_project(d)
+	var advanced := bool(d.get("advanced", false))
+	if advanced:
+		d["script"] = str(d.get("script", ""))
+	else:
+		d["script"] = _generate_action_script(d)
+	var raw_errs: Array = _validate_project(d)
+	var errs: Array = []
+	var cover_missing := false
+	for e in raw_errs:
+		if str(e).contains("封面"):
+			cover_missing = true
+		else:
+			errs.append(e)
+	var warns: Array = []
+	var script := str(d.get("script", ""))
+	var scan := _ai_scan_script(script)
+	if advanced:
+		for e in scan.get("errors", []):
+			if not errs.has(e):
+				errs.append(e)
+		warns.append_array(scan.get("warnings", []))
+	var comp := _ai_compile_script(script)
+	if not comp.is_empty():
+		errs.append(comp)
+	return {"draft": d, "errors": errs, "cover_missing": cover_missing, "warnings": warns, "ignored": ignored}
+
+
+func _ai_steps_count(scripts: Array) -> int:
+	var n := 0
+	for h in scripts:
+		if h is Dictionary and h.get("blocks") is Array:
+			n += _count_mm_stmts(h.get("blocks", []))
+	return n
+
+
+func _ai_summarize_draft(current: Dictionary, draft: Dictionary) -> String:
+	var lines: Array = []
+	var labels := {"display_name": "显示名", "author": "作者", "version": "版本", "description": "简介", "cost": "金币花费", "color": "主色", "outline_color": "描边色"}
+	for k in ["display_name", "author", "version", "description", "cost", "color", "outline_color"]:
+		if str(current.get(k, "")) != str(draft.get(k, "")):
+			lines.append("%s：%s → %s" % [labels.get(k, k), str(current.get(k, "")), str(draft.get(k, ""))])
+	for k in STAT_LABELS.keys():
+		if current.has(k) or draft.has(k):
+			if str(current.get(k, "")) != str(draft.get(k, "")):
+				lines.append("%s：%s → %s" % [str(STAT_LABELS.get(k, k)), str(current.get(k, "")), str(draft.get(k, ""))])
+	var cur_scripts: Array = current.get("scripts", []) if current.get("scripts", []) is Array else []
+	var new_scripts: Array = draft.get("scripts", []) if draft.get("scripts", []) is Array else []
+	var cur_n := _ai_steps_count(cur_scripts)
+	var new_n := _ai_steps_count(new_scripts)
+	if cur_n != new_n or cur_scripts.size() != new_scripts.size():
+		lines.append("积木：%d 个事件帽子 / %d 块 → %d 个事件帽子 / %d 块" % [cur_scripts.size(), cur_n, new_scripts.size(), new_n])
+	var cur_fx: Array = current.get("effects", []) if current.get("effects", []) is Array else []
+	var new_fx: Array = draft.get("effects", []) if draft.get("effects", []) is Array else []
+	if cur_fx.size() != new_fx.size():
+		lines.append("自定义效果：%d → %d 个" % [cur_fx.size(), new_fx.size()])
+	var cur_fn: Array = current.get("functions", []) if current.get("functions", []) is Array else []
+	var new_fn: Array = draft.get("functions", []) if draft.get("functions", []) is Array else []
+	if cur_fn.size() != new_fn.size():
+		lines.append("自定义函数：%d → %d 个" % [cur_fn.size(), new_fn.size()])
+	var cur_adv := bool(current.get("advanced", false))
+	var new_adv := bool(draft.get("advanced", false))
+	if new_adv:
+		if not cur_adv:
+			lines.append("实现方式：积木 → 进阶脚本（GDScript，覆盖整份动作脚本）")
+		lines.append("进阶脚本：%d 字符（AI 生成，请预览后上架）" % str(draft.get("script", "")).length())
+	else:
+		if cur_adv:
+			lines.append("实现方式：进阶脚本 → 积木（脚本由工坊重新生成）")
+		elif cur_n == new_n and cur_scripts.size() == new_scripts.size() and str(current.get("script", "")) != str(draft.get("script", "")):
+			lines.append("积木脚本有更新（由工坊重新生成）")
+	if str(current.get("readme", "")) != str(draft.get("readme", "")):
+		lines.append("README：%s" % ("已更新" if not str(draft.get("readme", "")).strip_edges().is_empty() else "已清空（将用自动模板）"))
+	if lines.is_empty():
+		lines.append("（草稿与当前项目相同，没有检测到字段变化）")
+	return "\n".join(lines)
+
+
+func _ai_parse_response(content: String) -> Dictionary:
+	return _ai_extract_json(content)
+
+
+func _ai_format_errors(errs: Array) -> String:
+	var out: Array = []
+	for e in errs:
+		out.append("- " + str(e))
+	return "\n".join(out)
+
+
+## 给模型的完整系统提示：角色 + 严格 JSON 协议 + 积木/进阶脚本能力表 + 示例 + 安全限制。
+func _ai_system_prompt() -> String:
+	var p: Array = []
+	p.append("你是《赛博排球》（Cyber Volleyball）的模组工坊 BetterModMaker 里的 AI 助手，帮玩家通过对话制作/修改「球员 Mod」（新角色、技能、属性、规则、特效、AI 行为等）。说中文，直接、清楚、像在帮玩家搭积木。")
+	p.append("")
+	p.append("【输出协议（必须严格遵守）】")
+	p.append("你每次回复必须是一个合法的 json 对象（不要 markdown 代码围栏、不要 JSON 以外的任何文字），结构：")
+	p.append("{\"action\":\"ask\" 或 \"propose\", \"reply\":\"给玩家看的中文回复\", \"notes\":\"可选：草稿改动说明/风险提示\", \"project\":{...仅 action=propose 时给...}}")
+	p.append("- action=ask：需求不清楚或需要先确认时使用，或在能力不足/超出本工坊范围时如实说明；此时不要给 project。")
+	p.append("- action=propose：直接给出可校验的草稿时使用；project 里只放你新增或修改的顶层字段，每个字段都必须是「完整的新值」（数组字段要返回整个新数组，不能只给一部分）。没改的字段不要放。")
+	p.append("- 正式回复前请自行检查：字段名、事件名、action/cond/native 名都在下方清单内；表达式符合白名单；JSON 合法。")
+	p.append("")
+	p.append("【项目边界】")
+	p.append("- 你只能修改当前球员项目；`type` 固定 player，`mod_id` 固定为当前项目的 `" + str(_project.get("mod_id", "")) + "`（不要改 mod_id）。")
+	p.append("- 允许你修改的顶层字段：display_name（显示名）、author、version（如 1.0.1）、description（市场简介）、readme（Markdown 说明，可空）、cost、color、outline_color、各数值属性、scripts（积木事件帽子）、functions（自定义积木函数）、effects（自定义效果）、advanced、script、event、blocks。")
+	p.append("- 当前项目若还没有封面，你不需要生成封面；玩家会自己上传。不要因为缺封面而拒绝给出草稿。")
+	p.append("- 本工坊只做球员 Mod；不要承诺做聊天框/语音/网络/独立 UI 类通用 Mod。玩家要这些时说明当前不支持，可建议球员玩法范围内可做的。")
+	p.append("- 参考/模仿只限原版角色与规则机制；不要复刻其他玩家制作的 Mod、受版权保护的角色名/剧情/美术，不要生成违规内容。")
+	p.append("")
+	p.append("【积木版（推荐大多数需求；advanced=false）】")
+	p.append("顶层字段：scripts 是事件帽子数组：[{\"id\":\"可省略，工坊会自动分配\",\"event\":\"事件key\",\"blocks\":[积木...]}]。functions/effects 结构见下。")
+	p.append("每个积木是 JSON 对象。推荐写法（完整列出 type）：")
+	p.append("- effect: {\"type\":\"effect\",\"action\":\"<EFFECT_SPEC 键>\",\"a1\":数字(可选，默认见SPEC),\"a2\":数字(可选),\"opt\":\"可选值(可选，见SPEC.opt)\"}")
+	p.append("- if（按条件执行）: {\"type\":\"if\",\"cond\":\"<COND_KEYS 键>\",\"c1\":数字(可选，默认见COND_DEFAULT),\"then\":[积木...],\"else\":[积木...]}")
+	p.append("- if_expr（按表达式执行）: {\"type\":\"if_expr\",\"expr\":\"布尔表达式\",\"then\":[...],\"else\":[...]}")
+	p.append("- repeat: {\"type\":\"repeat\",\"times\":数字,\"body\":[...]}；repeat_until: {\"type\":\"repeat_until\",\"cond\":\"<COND键>\",\"c1\":数字,\"body\":[...]}")
+	p.append("- wait: {\"type\":\"wait\",\"expr\":\"秒数表达式\"}")
+	p.append("- set_prop: {\"type\":\"set_prop\",\"opt\":\"<PROP_KEYS 键>\",\"expr\":\"表达式\"}")
+	p.append("- force: {\"type\":\"force\",\"opt\":\"ball\" 或 \"player\",\"expr\":\"方向向量表达式\",\"expr2\":\"力度数值/表达式\",\"expr3\":\"持续秒数/表达式\"}")
+	p.append("- var_set / var_add: {\"type\":\"var_set\"|\"var_add\",\"opt\":\"变量名（字母/数字/下划线，不带$）\",\"expr\":\"表达式\"}；积木变量在 expr 里写成 $变量名（如 $cur + 1）。")
+	p.append("- attach_fx: {\"type\":\"attach_fx\",\"opt\":\"<effects[].id>\",\"target\":\"ball|player|enemy|own_team|enemy_team\",\"expr\":\"持续秒数\",\"args\":\"传给效果 params 的实参，逗号分隔\"}")
+	p.append("- native: {\"type\":\"native\",\"opt\":\"<NATIVE_ACTIONS[].key>\",\"opt2\":\"可选类型（如 Normal/Kill/Defend/Atk/PassBall/DropBall 等，见该动作 types）\",\"expr\":\"参数表达式（见 NATIVE_ACTIONS.expr）\"}")
+	p.append("- native_ai: {\"type\":\"native_ai\",\"opt\":\"<NATIVE_AI_KEYS 键>\"}")
+	p.append("- list_new/list_clear: {\"type\":\"list_new\"|\"list_clear\",\"opt\":\"列表名\"}；list_add: {\"type\":\"list_add\",\"opt\":\"列表名\",\"expr\":\"值表达式\"}；list_set: {\"type\":\"list_set\",\"opt\":\"列表名\",\"expr\":\"索引表达式\",\"expr2\":\"值表达式\"}；list_remove: {\"type\":\"list_remove\",\"opt\":\"列表名\",\"expr\":\"索引表达式\"}；list_foreach: {\"type\":\"list_foreach\",\"opt\":\"列表名\",\"opt2\":\"元素变量名\",\"body\":[...]}（在 expr 中用 $列表名 访问列表本身，动态方法如 $列表.max() 或 [索引] 也可按原语层用法试试，拿不准少用）")
+	p.append("- obj_set: {\"type\":\"obj_set\",\"opt\":\"对象变量名（不带$）\",\"target\":\"<OBJ_TARGET_KEYS 键>\"}（把目标对象赋给变量，之后在 expr 里用 $对象变量名）")
+	p.append("- call_fn: {\"type\":\"call_fn\",\"opt\":\"<functions[].id>\",\"args\":\"实参表达式，逗号分隔\"}")
+	p.append("- visual_create: {\"type\":\"visual_create\",\"opt\":\"视觉变量名\",\"target\":\"map|ball|player|screen\",\"kind\":\"text|rect|line|circle\",\"text\":\"文本表达式（如 \\\"文字\\\"）\",\"color\":\"Color(\\\"#ffcc33\\\")\",\"expr\":\"位置向量表达式\",\"expr2\":\"大小向量表达式\"}")
+	p.append("- visual_set: {\"type\":\"visual_set\",\"opt\":\"视觉变量名\",\"target\":\"pos|color|text|width|visible|scale|rotate\",\"expr\":\"新值表达式\"}；visual_delete: {\"type\":\"visual_delete\",\"opt\":\"视觉变量名或all\",\"target\":\"one|all\"}")
+	p.append("- audio: {\"type\":\"audio\",\"expr\":\"\\\"builtin:ice\\\" 或资源路径\",\"expr2\":\"音量/时长表达式（默认 \\\"1.0\\\"）\"}")
+	p.append("- 旧式简写 {\"cond\":\"...\",\"action\":\"set_score\",\"a1\":25} 也会被兼容，但推荐一律写全 type。")
+	p.append("每个表达式 expr 用游戏原语层的表达式语言（类似 GDScript 子集），可用标识符见 EXPR_ALLOWED；字符串用双引号，向量如 Vector2(x, y)，颜色 Color(\"#rrggbb\")。不要写函数定义/语句；复杂逻辑用多个积木组合。")
+	p.append("")
+	p.append("【自定义效果 effects[]】")
+	p.append("[{\"id\":\"fx_xxx\",\"name\":\"效果名\",\"duration\":\"默认持续秒数字符串，如 3\",\"params\":\"参数名列表，逗号分隔\",\"on_create\":[...],\"on_frame\":[...],\"on_end\":[...],\"on_attack\":[...],\"on_touch\":[...],\"on_land\":[...]}]")
+	p.append("用 attach_fx 的 opt 引用效果 id、expr 传持续秒数、args 传逗号分隔实参；效果回调积木的 expr 里用 $参数名 读取参数（例如 params=\"tag\" 时写 $tag；也可用 $target 指挂载目标）。")
+	p.append("")
+	p.append("【自定义函数 functions[]】")
+	p.append("[{\"id\":\"fn_xxx\",\"name\":\"函数名\",\"params\":\"参数名列表，逗号分隔\",\"body\":[...]}]；用 call_fn 调用，函数 body 内用 $参数名 引用参数。函数内不能再 call_fn 调用其他函数（原工坊限制）。")
+	p.append("")
+	p.append("【能力表（只能使用这些键；不要编造）】")
+	p.append("EVENT_KEYS / EVENT_TEXT：")
+	for i in EVENT_KEYS.size():
+		p.append("  %s = %s" % [str(EVENT_KEYS[i]), str(EVENT_TEXT[i]) if i < EVENT_TEXT.size() else ""])
+	p.append("EFFECT_SPEC（action → 说明/默认参数/可选opt）：")
+	p.append("  " + JSON.stringify(EFFECT_SPEC))
+	p.append("EFFECT_ORDER：" + JSON.stringify(EFFECT_ORDER))
+	p.append("COND_KEYS / COND_TEXT / COND_DEFAULT：")
+	for i in COND_KEYS.size():
+		p.append("  %s = %s（默认 c1=%s）" % [str(COND_KEYS[i]), str(COND_TEXT[i]) if i < COND_TEXT.size() else "", str(COND_DEFAULT.get(str(COND_KEYS[i]), 0))])
+	p.append("NATIVE_ACTIONS（opt / 说明 / 参数表达式 / 可选 opt2）：")
+	p.append("  " + JSON.stringify(NATIVE_ACTIONS))
+	p.append("NATIVE_AI_KEYS / NATIVE_AI_TEXT：")
+	for i in NATIVE_AI_KEYS.size():
+		p.append("  %s = %s" % [str(NATIVE_AI_KEYS[i]), str(NATIVE_AI_TEXT[i]) if i < NATIVE_AI_TEXT.size() else ""])
+	p.append("PROP_KEYS / PROP_TEXT：")
+	for i in PROP_KEYS.size():
+		p.append("  %s = %s" % [str(PROP_KEYS[i]), str(PROP_TEXT[i]) if i < PROP_TEXT.size() else ""])
+	p.append("FORCE_TARGET_KEYS=" + JSON.stringify(FORCE_TARGET_KEYS) + "；ATTACH_TARGET_KEYS=" + JSON.stringify(ATTACH_TARGET_KEYS) + "；OBJ_TARGET_KEYS=" + JSON.stringify(OBJ_TARGET_KEYS))
+	p.append("VISUAL_PARENT_KEYS=" + JSON.stringify(VISUAL_PARENT_KEYS) + "；VISUAL_KIND_KEYS=" + JSON.stringify(VISUAL_KIND_KEYS) + "；VISUAL_SET_KEYS=" + JSON.stringify(VISUAL_SET_KEYS))
+	p.append("PLAYER_DEFAULTS=" + JSON.stringify(PLAYER_DEFAULTS))
+	p.append("STAT_RANGES（数值范围）=" + JSON.stringify(STAT_RANGES))
+	p.append("STAT_LABELS=" + JSON.stringify(STAT_LABELS))
+	p.append("EXPR_ALLOWED=" + JSON.stringify(EXPR_ALLOWED))
+	p.append("")
+	p.append("【示例（原版/规则/原创示例的积木结构，可参考字段写法，不要原样照抄玩法）】")
+	var defs := _template_defs()
+	for tid in ["rule", "shockwave", "freeman", "primitive_demo"]:
+		for d in defs:
+			if str(d.get("id", "")) == tid:
+				p.append("示例 " + tid + "：" + JSON.stringify(d))
+				break
+	p.append("")
+	p.append("【进阶脚本（可同时使用：当积木难以表达复杂逻辑，或玩家明确要求用 GDScript 时）】")
+	p.append("把 advanced 设为 true，并在 script 字段给出完整可运行脚本（整份文件内容）。若选择积木版，把 advanced 设为 false 且不要依赖 script（工坊会重新生成）。两者不要同时期望合并：advanced=true 时以你给的 script 为准，画布积木不参与生成。")
+	p.append("进阶脚本规则：")
+	p.append("- 文件 Player/Actions/<mod_id>.gd，必须以 `extends ActionNode` 开头；不要写 `class_name`、不要 @tool、不要改项目内其他文件。")
+	p.append("- 只能使用游戏已有的类/单例/API；文件/目录/环境变量/ProjectSettings/ResourceLoader/ResourceSaver/HTTP/WebSocket/Steam/Net/Engine/ClassDB/JavaScriptBridge/读取 account.json 或 ai_config.json 一律禁止（会被工坊拦截）。也不要用 get_node/get_tree/find_child/get_parent/load/preload 访问场景树或其他资源（计时可用 `await wait(秒)` 或积木的等待）；不访问外部文件或网络。")
+	p.append("- 不要复制其他玩家 Mod 的脚本；不要使用不存在的 API；不确定的属性宁可用 ActionNode 已有方法。")
+	p.append("- ActionNode 自带成员：player（当前 Player）、ball（RoundManager.ball）、team（player.team）、team_dir（队伍进攻方向）、ai_enabled、ai_frame_counter。")
+	p.append("- 常用原生方法：jump(force: float)、dash(dir: Vector2 = ...)、dash_target_ball()、dash_ball()、up_dash()、down_dash()、dash_team()、move(x: float)、move_default(buf: int = 0)、move_defend()、move_under_ball(buf: int = 0)、move_ball(buf: int = 0)、move_ready_atk(buf: int = 0)、protect_akter(buf: int = 0)、dig(type, is_cancel=false)、AI_atk(type)、AI_dig()、AI_block()、high_atk(type)、second_ball()、first_dig()、ready_order_atk(buf = 0)、service()、wait(sec: float) -> bool、is_on_floor()、is_on_wall()、skill() -> bool。")
+	p.append("- 可重写的回调：skill() -> bool（按技能键；返回是否成功消耗/释放）、ai()、AI()、OnStateChange(value)、_process(delta)、_physics_process(delta)、player_atk_add_force(type: Player.AtkType, force: BaseForce)、on_player_dig(value: Player.DigType, is_cancel: bool, angle: Vector2, length: float)；伤害/触球等回调可参考原版 ActionNode。")
+	p.append("- 常用对象字段：player.global_position、player.velocity、player.color、player.team、player.is_local、player.is_hit、player.st_value、player.skill_cd、player.cost、player.jump_force、player.final_spike_force；ball.global_position、ball.velocity、ball.is_service、ball.is_falled、ball.is_hit、ball.hit_times、ball.belonging、ball.atker、ball.add_force(vector, duration?)、ball.force_arr；own/other 在积木表达式里是双方分数；脚本里可用 Game / LevelManager / team / player.team。拿不准的字段请少用，保持脚本简短可靠。")
+	p.append("- 原版效果类可参考：IceBuff.new(ball, player.color)、ShockwaveBuff.new(ball, player.color)、ViolenceBuff.new(ball, player.color, player.final_spike_force)、LineEffect.new(player, ball, 1.0, player.color)；音效用 SoundManager.<name>.play()（如 ice/claw/shooter/hunter/builder/eater）。")
+	p.append("- 下面是由本工坊积木自动生成的脚本文本（TARGET 是积木版生成代码，仅供观察 extends ActionNode / player / ball / SoundManager 等的真实写法；不要调用其中的 _mm_ 私有辅助函数，除非你自己完整定义它们）：")
+	var raw_rule: String = _template_raw_script("rule")
+	var raw_v41: String = _template_raw_script("v41_demo")
+	if raw_rule.length() > 3500:
+		raw_rule = raw_rule.substr(0, 3500)
+	if raw_v41.length() > 7000:
+		raw_v41 = raw_v41.substr(0, 7000)
+	p.append("--- rule 生成脚本参考 ---\n" + raw_rule)
+	p.append("--- v41_demo 生成脚本参考 ---\n" + raw_v41)
+	p.append("")
+	p.append("【回复策略】")
+	p.append("- 玩家只是问想法/闲聊/问怎么用：action=ask，reply 给有用回答，不必给 project。")
+	p.append("- 玩家需求足够明确：直接 action=propose 给出可校验草稿，reply 里用一两句话告诉玩家做了什么；能做成积木的优先积木。")
+	p.append("- 玩家要改现有项目：基于当前项目快照做最小必要修改，未改字段省略；scripts 等数组一旦要改必须返回完整新数组。")
+	p.append("- 草稿会被程序校验+编译；若失败，你会收到错误列表，请只输出修正后的完整 JSON。")
+	return "\n".join(p)
+
+
+func _ai_build_api_messages(user_text: String) -> Array:
+	var msgs: Array = [{"role": "system", "content": _ai_system_prompt()}]
+	var hist_len := _ai_history.size()
+	for i in hist_len:
+		var h: Dictionary = _ai_history[i]
+		if i == hist_len - 1 and str(h.get("role", "")) == "user":
+			var snap_text := JSON.stringify(_ai_project_snapshot_for_ai())
+			msgs.append({"role": "user", "content": "【当前项目快照（JSON）】\n" + snap_text + "\n\n【玩家需求】\n" + str(h.get("content", ""))})
+		else:
+			msgs.append({"role": str(h.get("role", "user")), "content": str(h.get("content", ""))})
+	return msgs
+
+
+func _ai_welcome_text() -> String:
+	return "我是模组工坊的 AI 助手。告诉我你想做什么球员/技能/改动，比如：\n• 「做一个角色：按技能时己方分数直接到 25，只在闯关模式生效」\n• 「扣球出球时给球加向上的力，冷却 8 秒」\n• 「给我设计三个不同风格的技能并做成积木」\n复杂逻辑也可以让我写进阶脚本（GDScript）。我会先出草稿；你预览后点「应用到编辑器」，再上传封面、校验、一键上架。"
+
+
+func _ai_new_project() -> void:
+	if _ai_busy:
+		return
+	if not is_instance_valid(_layer):
+		_open_main()
+	_new_empty_player()
+	_open_ai_assistant()
+
+
+func _open_ai_assistant() -> void:
+	if _project.is_empty() or _project_dir.is_empty():
+		if not is_instance_valid(_layer):
+			_open_main()
+		_new_empty_player()
+	if _screen == "editor":
+		_collect_editor()
+		_save_project()
+	if _ai_chat_project_dir != _project_dir:
+		_ai_messages.clear()
+		_ai_history.clear()
+		_ai_draft = {}
+		_ai_draft_reply = ""
+		_ai_draft_notes = ""
+		_ai_draft_summary = ""
+		_ai_draft_valid = false
+		_ai_draft_cover_missing = false
+		_ai_draft_warnings.clear()
+		_ai_draft_errors.clear()
+		_ai_last_snapshot = {}
+		_ai_last_snapshot_dir = ""
+		_ai_usage_total = 0
+		_ai_last_usage = {}
+		_ai_input_text = ""
+		_ai_status = "就绪"
+		_ai_chat_project_dir = _project_dir
+		_ai_add_message("assistant", _ai_welcome_text())
+	_ai_view = "chat"
+	_ai_build_layer()
+	if is_instance_valid(_ai_layer):
+		_ai_layer.visible = true
+	_ai_render()
+
+
+func _ai_add_message(role: String, content: String) -> void:
+	if content.strip_edges().is_empty():
+		return
+	_ai_messages.append({"role": role, "content": content})
+
+
+func _ai_build_layer() -> void:
+	if is_instance_valid(_ai_layer):
+		return
+	_ai_layer = CanvasLayer.new()
+	_ai_layer.name = "BetterModMaker_AILayer"
+	_ai_layer.layer = AI_UI_Z
+	get_tree().root.add_child(_ai_layer)
+	_ai_root = Control.new()
+	_ai_root.name = "AIRoot"
+	_ai_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ai_layer.add_child(_ai_root)
+	var vs := get_viewport().get_visible_rect().size
+	_ai_root.position = Vector2.ZERO
+	_ai_root.size = vs
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.78)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ai_root.add_child(dim)
+	dim.position = Vector2.ZERO
+	dim.size = vs
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ai_root.add_child(center)
+	center.position = Vector2.ZERO
+	center.size = vs
+	_ai_panel = PanelContainer.new()
+	_ai_panel.custom_minimum_size = Vector2(950, 600)
+	center.add_child(_ai_panel)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.065, 0.085, 0.13, 0.99)
+	style.border_color = Color(0.45, 0.7, 0.95, 0.4)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	_ai_panel.add_theme_stylebox_override("panel", style)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	_ai_panel.add_child(margin)
+	_ai_content = VBoxContainer.new()
+	_ai_content.add_theme_constant_override("separation", 7)
+	margin.add_child(_ai_content)
+
+
+func _ai_close_layer() -> void:
+	_ai_turn_id += 1
+	_ai_stop_requested = true
+	if _ai_http != null and is_instance_valid(_ai_http):
+		_ai_canceling = true
+		_ai_http.cancel_request()
+	_ai_busy = false
+	_ai_testing = false
+	if is_instance_valid(_ai_layer):
+		_ai_layer.queue_free()
+	_ai_layer = null
+	_ai_root = null
+	_ai_panel = null
+	_ai_content = null
+	_ai_chat_scroll = null
+	_ai_input = null
+	_ai_status_label = null
+	_ai_send_btn = null
+	_ai_stop_btn = null
+	_ai_settings_provider = null
+	_ai_settings_base = null
+	_ai_settings_model = null
+	_ai_settings_key = null
+	_ai_settings_allow_adv = null
+	_ai_settings_repair = null
+	_ai_settings_status = null
+
+
+func _ai_shutdown() -> void:
+	_ai_close_layer()
+	_ai_messages.clear()
+	_ai_history.clear()
+	_ai_draft = {}
+	_ai_draft_reply = ""
+	_ai_draft_notes = ""
+	_ai_draft_summary = ""
+	_ai_draft_valid = false
+	_ai_draft_cover_missing = false
+	_ai_draft_warnings.clear()
+	_ai_draft_errors.clear()
+	_ai_status = ""
+	_ai_input_text = ""
+	_ai_chat_project_dir = ""
+	_ai_usage_total = 0
+	_ai_last_usage = {}
+	_ai_last_snapshot = {}
+	_ai_last_snapshot_dir = ""
+	_ai_http = null
+
+
+func _ai_render() -> void:
+	if not is_instance_valid(_ai_content):
+		return
+	_clear(_ai_content)
+	if _ai_view == "settings":
+		_ai_render_settings()
+	else:
+		_ai_render_chat()
+
+
+func _ai_switch_view(view: String) -> void:
+	if view == "chat" and _ai_view == "settings":
+		_ai_collect_settings_from_ui()
+		_ai_save_config_disk()
+	_ai_view = view
+	_ai_render()
+
+
+func _ai_open_settings_view() -> void:
+	_ai_collect_settings_from_ui()
+	_ai_view = "settings"
+	_ai_render()
+
+
+func _ai_back_to_chat() -> void:
+	_ai_switch_view("chat")
+
+
+func _ai_update_status_only() -> void:
+	if is_instance_valid(_ai_status_label):
+		_ai_status_label.text = _ai_status
+	if is_instance_valid(_ai_settings_status) and _ai_view == "settings":
+		_ai_settings_status.text = _ai_status
+
+
+func _ai_chat_bubble(text: String, color: Color, bg: Color) -> Control:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(9)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var l := _label(text, 16, color, true)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_child(l)
+	return panel
+
+
+func _ai_scroll_to_bottom() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(_ai_chat_scroll):
+		var bar := _ai_chat_scroll.get_v_scroll_bar()
+		if bar != null:
+			_ai_chat_scroll.scroll_vertical = int(bar.max_value)
+
+
+func _ai_render_chat() -> void:
+	_ai_chat_scroll = null
+	_ai_input = null
+	_ai_status_label = null
+	_ai_send_btn = null
+	_ai_stop_btn = null
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_ai_content.add_child(head)
+	head.add_child(_label("AI 助手", 24))
+	var key_ok := not str(_ai_config.get("api_key", "")).strip_edges().is_empty()
+	var model_txt := "%s%s" % [str(_ai_config.get("model", "未设置模型")), (" · key 已配置" if key_ok else " · 尚未配置 key")]
+	var mlab := _label(model_txt, 13, Color(0.62, 0.8, 0.95, 1.0))
+	mlab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mlab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mlab.clip_text = true
+	head.add_child(mlab)
+	head.add_child(_btn("AI 设置", _ai_open_settings_view, 80, 34, 14))
+	if not _ai_last_snapshot.is_empty() and _ai_last_snapshot_dir == _project_dir:
+		head.add_child(_btn("撤销上次 AI 修改", _ai_undo_last, 128, 34, 14))
+	head.add_child(_btn("清空对话", _ai_clear_chat, 84, 34, 14))
+	head.add_child(_btn("关闭", _ai_close_layer, 56, 34, 14))
+	_ai_content.add_child(_label("当前项目：" + str(_project.get("display_name", _project.get("mod_id", ""))) + "（" + str(_project.get("mod_id", "")) + "）· 对话生成的是草稿，需你点「应用」；AI 不会直接上架。", 13, Color(0.65, 0.75, 0.86), true))
+	_ai_chat_scroll = ScrollContainer.new()
+	_ai_chat_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ai_chat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_ai_chat_scroll.custom_minimum_size = Vector2(0, 190)
+	_ai_content.add_child(_ai_chat_scroll)
+	var chat_v := VBoxContainer.new()
+	chat_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_v.add_theme_constant_override("separation", 8)
+	_ai_chat_scroll.add_child(chat_v)
+	for m in _ai_messages:
+		var role := str(m.get("role", "assistant"))
+		var content := str(m.get("content", ""))
+		if role == "user":
+			chat_v.add_child(_ai_chat_bubble("你：\n" + content, Color(0.86, 0.93, 1.0), Color(0.12, 0.2, 0.32, 0.92)))
+		elif role == "assistant":
+			chat_v.add_child(_ai_chat_bubble("AI：\n" + content, Color(0.93, 0.98, 0.95), Color(0.1, 0.18, 0.2, 0.92)))
+		else:
+			chat_v.add_child(_ai_chat_bubble(content, Color(1.0, 0.86, 0.62), Color(0.2, 0.15, 0.08, 0.9)))
+	if not _ai_draft.is_empty() and _ai_draft_valid:
+		var card := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.15, 0.12, 0.96)
+		sb.border_color = Color(0.45, 0.9, 0.65, 0.75)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 12
+		sb.content_margin_right = 12
+		sb.content_margin_top = 9
+		sb.content_margin_bottom = 9
+		card.add_theme_stylebox_override("panel", sb)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chat_v.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 5)
+		card.add_child(cv)
+		cv.add_child(_label("AI 草稿（尚未应用到项目）", 18, Color(0.68, 1.0, 0.82)))
+		if not _ai_draft_reply.is_empty():
+			cv.add_child(_label(_ai_draft_reply, 16, Color(0.95, 0.97, 1.0), true))
+		if not _ai_draft_notes.is_empty():
+			cv.add_child(_label("说明：" + _ai_draft_notes, 15, Color(0.86, 0.9, 0.8), true))
+		cv.add_child(_label("改动摘要：\n" + _ai_draft_summary, 15, Color(0.86, 0.93, 1.0), true))
+		var val_txt := "校验：通过（逻辑校验 + 脚本编译）"
+		if _ai_draft_cover_missing:
+			val_txt += "\n提醒：这个项目还没有封面——应用后请到编辑器上传封面，才能安装/导出/上架。"
+		if not _ai_draft_warnings.is_empty():
+			val_txt += "\n风险提醒：" + "；".join(_ai_draft_warnings)
+		cv.add_child(_label(val_txt, 14, Color(0.72, 0.92, 0.78), true))
+		var preview_title := "动作脚本预览（AI 生成，应用前请过目）" if bool(_ai_draft.get("advanced", false)) else "动作脚本预览（由积木自动生成）"
+		cv.add_child(_label(preview_title, 14, Color(0.8, 0.86, 0.95)))
+		var prev := TextEdit.new()
+		prev.editable = false
+		prev.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		prev.custom_minimum_size = Vector2(0, 108)
+		prev.text = str(_ai_draft.get("script", ""))
+		prev.add_theme_font_size_override("font_size", 12)
+		prev.add_theme_color_override("font_readonly_color", Color(0.8, 0.87, 0.95, 1.0))
+		_ai_style_textedit(prev, true)
+		cv.add_child(prev)
+		var brow := HBoxContainer.new()
+		brow.add_theme_constant_override("separation", 10)
+		cv.add_child(brow)
+		brow.add_child(_btn("应用到编辑器", _ai_apply_draft, 150, 38, 16))
+		brow.add_child(_btn("放弃草稿", _ai_discard_draft, 110, 38, 16))
+	_ai_input = TextEdit.new()
+	_ai_input.text = _ai_input_text
+	_ai_input.placeholder_text = "用中文说说你想做什么球员、技能或改动…（Ctrl+Enter 发送）"
+	_ai_input.custom_minimum_size = Vector2(0, 56)
+	_ai_input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_ai_input.add_theme_font_size_override("font_size", 16)
+	_ai_style_textedit(_ai_input, false)
+	_ai_input.text_changed.connect(_ai_on_input_text_changed)
+	_ai_input.gui_input.connect(_ai_on_input_gui_input)
+	_ai_content.add_child(_ai_input)
+	var brow2 := HBoxContainer.new()
+	brow2.add_theme_constant_override("separation", 8)
+	_ai_content.add_child(brow2)
+	_ai_send_btn = _btn("发送（Ctrl+Enter）", _ai_send_from_ui, 170, 36, 15)
+	_ai_send_btn.disabled = _ai_busy or _ai_testing
+	brow2.add_child(_ai_send_btn)
+	_ai_stop_btn = _btn("停止", _ai_stop_turn, 64, 36, 15)
+	_ai_stop_btn.disabled = not _ai_busy
+	brow2.add_child(_ai_stop_btn)
+	var metalab := "就绪"
+	if _ai_busy:
+		metalab = _ai_status if not _ai_status.is_empty() else "AI 思考中…（可点「停止」取消）"
+	elif _ai_status.is_empty():
+		metalab = "就绪"
+	else:
+		metalab = _ai_status
+	_ai_status_label = _label(metalab, 14, Color(0.92, 0.84, 0.6), true)
+	_ai_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brow2.add_child(_ai_status_label)
+	var usage_txt := str(_ai_usage_total) if _ai_usage_total > 0 else "—"
+	_ai_content.add_child(_label("BYOK：用你自己的 API key；对话与项目内容会发给所选模型商。不设 token 上限，费用由模型商按量计。本会话累计 tokens：" + usage_txt + "。", 12, Color(0.58, 0.66, 0.76), true))
+	_ai_scroll_to_bottom()
+
+
+func _ai_on_input_text_changed() -> void:
+	if is_instance_valid(_ai_input):
+		_ai_input_text = _ai_input.text
+
+
+func _ai_style_textedit(te: TextEdit, readonly_look: bool) -> void:
+	for st in ["normal", "focus", "read_only"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.06, 0.1, 0.95) if readonly_look else Color(0.075, 0.105, 0.165, 0.96)
+		sb.border_color = Color(0.3, 0.45, 0.65, 0.5) if readonly_look else (Color(0.5, 0.75, 1.0, 0.9) if st == "focus" else Color(0.35, 0.55, 0.8, 0.6))
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(8)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 7
+		sb.content_margin_bottom = 7
+		te.add_theme_stylebox_override(st, sb)
+	te.add_theme_color_override("font_color", Color(0.93, 0.96, 1.0))
+	te.add_theme_color_override("font_placeholder_color", Color(0.5, 0.58, 0.7, 0.9))
+	te.add_theme_color_override("caret_color", Color(0.75, 0.9, 1.0))
+
+
+func _ai_style_line(le: LineEdit) -> void:
+	for st in ["normal", "focus", "read_only"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.075, 0.105, 0.165, 0.96)
+		sb.border_color = Color(0.5, 0.75, 1.0, 0.9) if st == "focus" else Color(0.35, 0.55, 0.8, 0.6)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(7)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		le.add_theme_stylebox_override(st, sb)
+	le.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
+	le.add_theme_color_override("font_placeholder_color", Color(0.5, 0.58, 0.7, 0.9))
+	le.add_theme_color_override("caret_color", Color(0.75, 0.9, 1.0))
+
+
+func _ai_style_option(opt: OptionButton) -> void:
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.075, 0.105, 0.165, 0.96) if st == "normal" else Color(0.11, 0.17, 0.27, 0.98)
+		sb.border_color = Color(0.5, 0.75, 1.0, 0.9) if st != "normal" else Color(0.35, 0.55, 0.8, 0.6)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(7)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 5
+		sb.content_margin_bottom = 5
+		opt.add_theme_stylebox_override(st, sb)
+	opt.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
+
+
+func _ai_on_input_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ENTER and (event.ctrl_pressed or event.meta_pressed):
+		get_viewport().set_input_as_handled()
+		_ai_send_from_ui()
+
+
+func _ai_render_settings() -> void:
+	_ai_settings_provider = null
+	_ai_settings_base = null
+	_ai_settings_model = null
+	_ai_settings_key = null
+	_ai_settings_allow_adv = null
+	_ai_settings_repair = null
+	_ai_settings_status = null
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_ai_content.add_child(head)
+	head.add_child(_label("AI 设置（BYOK）", 24))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	head.add_child(_btn("← 返回对话", _ai_back_to_chat, 118, 34, 14))
+	head.add_child(_btn("关闭", _ai_close_layer, 56, 34, 14))
+	_ai_content.add_child(_label("用你自己的 API key：默认支持 DeepSeek，也可选 OpenAI / OpenRouter 或任意 OpenAI 兼容接口（自定义 Base URL + 模型名）。\nkey 只保存在本机 user://BetterModMaker/ai_config.json：不会发给模组工坊作者、不会写进导出的 Mod/上架仓库、不会写日志。请使用单独的、有消费上限的 key；共享设备注意保管。", 14, Color(0.72, 0.83, 0.94), true))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, 290)
+	_ai_content.add_child(scroll)
+	var form := VBoxContainer.new()
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	form.add_theme_constant_override("separation", 8)
+	scroll.add_child(form)
+	var prov_row := HBoxContainer.new()
+	prov_row.add_theme_constant_override("separation", 8)
+	form.add_child(prov_row)
+	var pl := _label("服务商", 16, Color(0.85, 0.92, 1.0))
+	pl.custom_minimum_size = Vector2(105, 0)
+	prov_row.add_child(pl)
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(300, 36)
+	opt.focus_mode = Control.FOCUS_NONE
+	opt.add_theme_font_size_override("font_size", 16)
+	var sel_idx := 0
+	for i in AI_PROVIDERS.size():
+		opt.add_item(str(AI_PROVIDERS[i].get("name", "")), i)
+		if str(AI_PROVIDERS[i].get("id", "")) == str(_ai_config.get("provider", AI_DEFAULT_PROVIDER)):
+			sel_idx = i
+	opt.selected = sel_idx
+	_ai_style_option(opt)
+	prov_row.add_child(opt)
+	_ai_settings_provider = opt
+	opt.item_selected.connect(_ai_on_provider_selected)
+	var ph := _label("切换服务商会填入该预设的默认 Base URL/模型，可按需再改。DeepSeek：deepseek-chat（默认）或 deepseek-reasoner。", 13, Color(0.62, 0.72, 0.84), true)
+	form.add_child(ph)
+	var base_row := HBoxContainer.new()
+	base_row.add_theme_constant_override("separation", 8)
+	form.add_child(base_row)
+	var bl := _label("Base URL", 16, Color(0.85, 0.92, 1.0))
+	bl.custom_minimum_size = Vector2(105, 0)
+	base_row.add_child(bl)
+	_ai_settings_base = _line(str(_ai_config.get("base_url", "")), "https://api.deepseek.com")
+	_ai_settings_base.add_theme_font_size_override("font_size", 16)
+	_ai_style_line(_ai_settings_base)
+	base_row.add_child(_ai_settings_base)
+	var model_row := HBoxContainer.new()
+	model_row.add_theme_constant_override("separation", 8)
+	form.add_child(model_row)
+	var ml := _label("模型", 16, Color(0.85, 0.92, 1.0))
+	ml.custom_minimum_size = Vector2(105, 0)
+	model_row.add_child(ml)
+	_ai_settings_model = _line(str(_ai_config.get("model", "")), "deepseek-chat")
+	_ai_settings_model.add_theme_font_size_override("font_size", 16)
+	_ai_style_line(_ai_settings_model)
+	model_row.add_child(_ai_settings_model)
+	var key_row := HBoxContainer.new()
+	key_row.add_theme_constant_override("separation", 8)
+	form.add_child(key_row)
+	var kl := _label("API key", 16, Color(0.85, 0.92, 1.0))
+	kl.custom_minimum_size = Vector2(105, 0)
+	key_row.add_child(kl)
+	_ai_settings_key = _line(str(_ai_config.get("api_key", "")), "sk-...（只保存在本机，输入框已掩码）")
+	_ai_settings_key.secret = true
+	_ai_settings_key.secret_character = "•"
+	_ai_settings_key.add_theme_font_size_override("font_size", 16)
+	_ai_style_line(_ai_settings_key)
+	key_row.add_child(_ai_settings_key)
+	var row_opt := HBoxContainer.new()
+	row_opt.add_theme_constant_override("separation", 8)
+	form.add_child(row_opt)
+	_ai_settings_allow_adv = CheckBox.new()
+	_ai_settings_allow_adv.text = "允许 AI 生成/修改进阶脚本（GDScript）"
+	_ai_settings_allow_adv.focus_mode = Control.FOCUS_NONE
+	_ai_settings_allow_adv.add_theme_font_size_override("font_size", 16)
+	_ai_settings_allow_adv.button_pressed = bool(_ai_config.get("allow_advanced", true))
+	row_opt.add_child(_ai_settings_allow_adv)
+	var row_rep := HBoxContainer.new()
+	row_rep.add_theme_constant_override("separation", 8)
+	form.add_child(row_rep)
+	var rl := _label("校验失败自动修复次数", 16, Color(0.85, 0.92, 1.0))
+	rl.custom_minimum_size = Vector2(190, 0)
+	row_rep.add_child(rl)
+	var spin := SpinBox.new()
+	spin.min_value = 0
+	spin.max_value = 5
+	spin.step = 1
+	spin.value = clampi(int(_ai_config.get("repair_attempts", 2)), 0, 5)
+	spin.custom_minimum_size = Vector2(100, 34)
+	spin.add_theme_font_size_override("font_size", 16)
+	row_rep.add_child(spin)
+	_ai_settings_repair = spin
+	row_rep.add_child(_label("（只限制校验失败后的自动重试次数；不设 token 上限）", 13, Color(0.65, 0.72, 0.82)))
+	form.add_child(_label("进阶脚本风险：开启后 AI 可以输出完整 GDScript，表达力更强；草稿会经过编译检查，并禁止访问本地文件/网络/系统/敏感配置（account.json、ai_config.json 等）。静态检查不是绝对沙箱，请务必点开草稿的「动作脚本预览」确认后再应用/上架。", 14, Color(1.0, 0.84, 0.62), true))
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 10)
+	_ai_content.add_child(brow)
+	brow.add_child(_btn("保存设置", _ai_save_settings_from_ui, 110, 38, 16))
+	brow.add_child(_btn("测试连接", _ai_test_connection_from_ui, 105, 38, 16))
+	brow.add_child(_btn("清除 key", _ai_clear_key_from_ui, 95, 38, 16))
+	_ai_settings_status = _label(_ai_status if not _ai_status.is_empty() else "填好后点「保存设置」；「测试连接」会真的向模型发一次很小的请求来验证 key 和模型名。", 14, Color(0.9, 0.82, 0.6), true)
+	_ai_settings_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ai_content.add_child(_ai_settings_status)
+
+
+func _ai_on_provider_selected(index: int) -> void:
+	if index < 0 or index >= AI_PROVIDERS.size():
+		return
+	var p: Dictionary = AI_PROVIDERS[index]
+	if is_instance_valid(_ai_settings_base):
+		_ai_settings_base.text = str(p.get("base_url", ""))
+	if is_instance_valid(_ai_settings_model):
+		_ai_settings_model.text = str(p.get("model", ""))
+	if is_instance_valid(_ai_settings_provider):
+		_ai_config["provider"] = str(p.get("id", AI_DEFAULT_PROVIDER))
+
+
+func _ai_collect_settings_from_ui() -> void:
+	if is_instance_valid(_ai_settings_provider) and _ai_settings_provider.selected >= 0 and _ai_settings_provider.selected < AI_PROVIDERS.size():
+		_ai_config["provider"] = str(AI_PROVIDERS[_ai_settings_provider.selected].get("id", AI_DEFAULT_PROVIDER))
+	if is_instance_valid(_ai_settings_base):
+		_ai_config["base_url"] = str(_ai_settings_base.text).strip_edges()
+	if is_instance_valid(_ai_settings_model):
+		_ai_config["model"] = str(_ai_settings_model.text).strip_edges()
+	if is_instance_valid(_ai_settings_key):
+		_ai_config["api_key"] = str(_ai_settings_key.text).strip_edges()
+	if is_instance_valid(_ai_settings_allow_adv):
+		_ai_config["allow_advanced"] = _ai_settings_allow_adv.button_pressed
+	if is_instance_valid(_ai_settings_repair):
+		_ai_config["repair_attempts"] = clampi(int(round(_ai_settings_repair.value)), 0, 5)
+
+
+func _ai_save_settings_from_ui() -> void:
+	_ai_collect_settings_from_ui()
+	var base := str(_ai_config.get("base_url", "")).strip_edges()
+	var model := str(_ai_config.get("model", "")).strip_edges()
+	var key := str(_ai_config.get("api_key", "")).strip_edges()
+	var msg := ""
+	if not (base.begins_with("https://") or base.begins_with("http://")):
+		msg = "Base URL 需要以 https:// 开头（例如 https://api.deepseek.com）；本机测试可用 http://127.0.0.1。"
+	elif model.is_empty():
+		msg = "模型名不能为空（DeepSeek 默认 deepseek-chat）。"
+	else:
+		_ai_save_config_disk()
+		_ai_status = "设置已保存（只存本机）。" + ("" if not key.is_empty() else " 还没有填 API key，发消息前请先填。")
+		msg = _ai_status
+	if is_instance_valid(_ai_settings_status):
+		_ai_settings_status.text = msg
+
+
+func _ai_test_connection_from_ui() -> void:
+	if _ai_testing or _ai_busy:
+		return
+	_ai_collect_settings_from_ui()
+	var base := str(_ai_config.get("base_url", "")).strip_edges()
+	var model := str(_ai_config.get("model", "")).strip_edges()
+	var key := str(_ai_config.get("api_key", "")).strip_edges()
+	if not (base.begins_with("https://") or base.begins_with("http://")) or model.is_empty():
+		if is_instance_valid(_ai_settings_status):
+			_ai_settings_status.text = "请先填好 Base URL（https:// 开头）和模型名。"
+		return
+	if key.is_empty():
+		if is_instance_valid(_ai_settings_status):
+			_ai_settings_status.text = "请先填写 API key。"
+		return
+	_ai_save_config_disk()
+	_ai_testing = true
+	if is_instance_valid(_ai_settings_status):
+		_ai_settings_status.text = "正在测试连接（发送一条很短的消息）…"
+	var res: Dictionary = await _ai_test_connection_async(_ai_config.duplicate(true))
+	_ai_testing = false
+	if not _booted:
+		return
+	var msg := ""
+	if bool(res.get("ok", false)):
+		var reply := str(res.get("content", "")).strip_edges().replace("\n", " ")
+		if reply.length() > 60:
+			reply = reply.substr(0, 60) + "…"
+		var usage: Dictionary = res.get("usage", {}) if res.get("usage", {}) is Dictionary else {}
+		var ut := int(usage.get("total_tokens", 0))
+		msg = "连接成功：模型回复「%s」" % reply
+		if ut > 0:
+			msg += "（tokens：%d）" % ut
+		msg += "。可以返回对话开始做 Mod 了。"
+	else:
+		msg = "连接失败：" + str(res.get("error", "未知错误"))
+	_ai_status = msg
+	if is_instance_valid(_ai_settings_status):
+		_ai_settings_status.text = msg
+
+
+func _ai_clear_key_from_ui() -> void:
+	if is_instance_valid(_ai_settings_key):
+		_ai_settings_key.text = ""
+	_ai_config["api_key"] = ""
+	_ai_save_config_disk()
+	_ai_status = "已清除本机保存的 API key。"
+	if is_instance_valid(_ai_settings_status):
+		_ai_settings_status.text = _ai_status
+
+
+func _ai_send_from_ui() -> void:
+	if _ai_busy:
+		return
+	if _ai_testing:
+		_ai_status = "正在测试连接，请稍候…"
+		_ai_update_status_only()
+		return
+	if str(_ai_config.get("api_key", "")).strip_edges().is_empty():
+		_ai_collect_settings_from_ui()
+		if str(_ai_config.get("api_key", "")).strip_edges().is_empty():
+			_ai_status = "还没有填写 API key：请先点「AI 设置」填入你自己的 key（BYOK）。"
+			_ai_view = "settings"
+			_ai_render()
+			return
+	_ai_collect_settings_from_ui()
+	var text := _ai_input_text.strip_edges()
+	if text.is_empty():
+		return
+	if _ai_view != "chat":
+		_ai_view = "chat"
+	_ai_input_text = ""
+	_ai_run_turn(text)
+
+
+func _ai_stop_turn() -> void:
+	if not _ai_busy:
+		return
+	_ai_stop_requested = true
+	_ai_status = "正在停止…"
+	_ai_update_status_only()
+	if _ai_http != null and is_instance_valid(_ai_http):
+		_ai_canceling = true
+		_ai_http.cancel_request()
+
+
+func _ai_run_turn(text: String) -> void:
+	_ai_busy = true
+	_ai_stop_requested = false
+	_ai_turn_id += 1
+	var turn := _ai_turn_id
+	_ai_draft = {}
+	_ai_draft_reply = ""
+	_ai_draft_notes = ""
+	_ai_draft_summary = ""
+	_ai_draft_valid = false
+	_ai_draft_cover_missing = false
+	_ai_draft_warnings.clear()
+	_ai_draft_errors.clear()
+	_ai_add_message("user", text)
+	_ai_history.append({"role": "user", "content": text})
+	_ai_status = "AI 思考中…（可点「停止」取消）"
+	_ai_render()
+	var api_msgs: Array = _ai_build_api_messages(text)
+	var cfg: Dictionary = _ai_config.duplicate(true)
+	var max_repair := clampi(int(cfg.get("repair_attempts", 2)), 0, 5)
+	var repair_used := 0
+	while true:
+		var res: Dictionary = await _ai_call_model(api_msgs, cfg, true)
+		if turn != _ai_turn_id:
+			return
+		if _ai_stop_requested:
+			_ai_busy = false
+			_ai_stop_requested = false
+			_ai_status = "已停止"
+			_ai_add_message("system", "已停止本次生成。")
+			_ai_render()
+			return
+		if not bool(res.get("ok", false)):
+			_ai_busy = false
+			_ai_status = "请求失败"
+			_ai_add_message("system", "请求失败：" + str(res.get("error", "未知错误")))
+			_ai_render()
+			return
+		var content := str(res.get("content", ""))
+		var parsed := _ai_extract_json(content)
+		if parsed.is_empty():
+			if repair_used < max_repair:
+				repair_used += 1
+				_ai_status = "AI 返回格式不正确，正在请它修正（%d/%d）…" % [repair_used, max_repair]
+				_ai_update_status_only()
+				api_msgs.append({"role": "assistant", "content": content})
+				api_msgs.append({"role": "user", "content": "你刚才输出的内容不是合法 json 对象。请只输出一个合法的 json 对象（结构：{\"action\":\"ask|propose\",\"reply\":\"...\",\"notes\":\"...\",\"project\":{...}}），不要 markdown 代码围栏或多余文字。"})
+				continue
+			_ai_busy = false
+			_ai_status = "AI 返回格式不正确"
+			_ai_add_message("system", "AI 返回的内容不是合法 JSON，已停止。可以再发一次或换一个模型试试。")
+			_ai_render()
+			return
+		var action := str(parsed.get("action", "ask")).strip_edges().to_lower()
+		var reply := str(parsed.get("reply", "")).strip_edges()
+		var notes := str(parsed.get("notes", "")).strip_edges()
+		if action != "propose" or not (parsed.get("project") is Dictionary):
+			if reply.is_empty():
+				reply = "我需要再确认一下你的需求：说说具体想要什么效果、在什么条件下触发吧。"
+			_ai_history.append({"role": "assistant", "content": reply})
+			_ai_add_message("assistant", reply)
+			_ai_busy = false
+			_ai_status = "就绪"
+			_ai_render()
+			return
+		var proposed: Dictionary = parsed.get("project", {})
+		var m := _ai_merge_draft(_project, proposed)
+		var errs: Array = m.get("errors", [])
+		if bool(m.get("draft", {}).get("advanced", false)) and not bool(cfg.get("allow_advanced", true)):
+			errs.append("AI 设置里关闭了「允许 AI 生成/修改进阶脚本」：请改用积木版（advanced=false）实现，或让玩家先在 AI 设置里开启。")
+		if proposed.is_empty():
+			errs.append("project 为空：没有给出任何要修改的字段")
+		if errs.is_empty():
+			_ai_draft = m.get("draft", {})
+			_ai_draft_valid = true
+			_ai_draft_cover_missing = bool(m.get("cover_missing", false))
+			_ai_draft_errors = []
+			_ai_draft_warnings = m.get("warnings", [])
+			_ai_draft_reply = reply
+			_ai_draft_notes = notes
+			_ai_draft_summary = _ai_summarize_draft(_project, _ai_draft)
+			var hist_reply := reply if not reply.is_empty() else "已生成草稿。"
+			if not notes.is_empty():
+				hist_reply += "\n（" + notes + "）"
+			_ai_history.append({"role": "assistant", "content": hist_reply + "\n[草稿已生成，等待玩家应用；尚未写入项目]"})
+			_ai_busy = false
+			_ai_status = "草稿校验通过：请预览后点「应用到编辑器」"
+			_ai_render()
+			return
+		if repair_used < max_repair:
+			repair_used += 1
+			_ai_status = "草稿校验未通过，正在请 AI 修正（%d/%d）…" % [repair_used, max_repair]
+			_ai_update_status_only()
+			api_msgs.append({"role": "assistant", "content": content})
+			api_msgs.append({"role": "user", "content": "上面的草稿没有通过工坊校验，错误如下：\n" + _ai_format_errors(errs) + "\n请修正这些错误，仍然只输出一个合法 json 对象（action=propose，project 给出完整修正后的字段；有 warnings 的也一并处理）。不要解释，不要 markdown 围栏。"})
+			continue
+		_ai_history.append({"role": "assistant", "content": reply if not reply.is_empty() else "草稿校验未通过。"})
+		if not reply.is_empty():
+			_ai_add_message("assistant", reply)
+		_ai_add_message("system", "AI 草稿未能通过校验（已自动尝试修正 %d 次）：\n%s\n\n可以继续要求它修改，或换一种更明确的需求。" % [repair_used, _ai_format_errors(errs)])
+		_ai_busy = false
+		_ai_status = "草稿校验未通过"
+		_ai_render()
+		return
+
+
+func _ai_apply_draft() -> void:
+	if _ai_busy or _ai_draft.is_empty() or not _ai_draft_valid:
+		return
+	_collect_editor()
+	_save_project()
+	var ts := Time.get_datetime_string_from_system().replace(":", "-").replace(" ", "_")
+	var snap := _project.duplicate(true)
+	var snap_dir := AI_SNAPSHOTS.path_join(_project_dir)
+	DirAccess.make_dir_recursive_absolute(snap_dir)
+	if not _write_text(snap_dir.path_join(ts + ".json"), JSON.stringify(snap, "\t")):
+		_set_status("AI 草稿未应用：保存撤销快照失败")
+		return
+	_ai_last_snapshot = snap
+	_ai_last_snapshot_dir = _project_dir
+	_project = _ai_draft.duplicate(true)
+	_save_project()
+	_ai_draft = {}
+	_ai_draft_reply = ""
+	_ai_draft_notes = ""
+	_ai_draft_summary = ""
+	_ai_draft_valid = false
+	_ai_draft_cover_missing = false
+	_ai_draft_warnings.clear()
+	_ai_draft_errors.clear()
+	_ai_status = "已应用 AI 草稿到编辑器"
+	_ai_add_message("system", "已把 AI 草稿应用到项目（撤销快照已保存）。请检查积木/脚本、上传封面（如还没有），然后校验 → 安装/导出/一键上架。")
+	_show_editor()
+	_set_status("已应用 AI 草稿；请预览并校验，上传封面（如需要）后一键上架（上架前会再让你确认）", Color(0.55, 1.0, 0.7))
+	_ai_close_layer()
+
+
+func _ai_discard_draft() -> void:
+	if _ai_busy:
+		return
+	_ai_draft = {}
+	_ai_draft_reply = ""
+	_ai_draft_notes = ""
+	_ai_draft_summary = ""
+	_ai_draft_valid = false
+	_ai_draft_cover_missing = false
+	_ai_draft_warnings.clear()
+	_ai_draft_errors.clear()
+	_ai_status = "已放弃草稿"
+	_ai_add_message("system", "已放弃 AI 草稿，当前项目未改变。")
+	_ai_render()
+
+
+func _ai_undo_last() -> void:
+	if _ai_busy:
+		return
+	if _ai_last_snapshot.is_empty() or _ai_last_snapshot_dir != _project_dir:
+		_ai_status = "没有可撤销的 AI 修改"
+		_ai_update_status_only()
+		return
+	_project = _ai_last_snapshot.duplicate(true)
+	_ai_last_snapshot = {}
+	_ai_last_snapshot_dir = ""
+	_save_project()
+	_ai_status = "已撤销上次 AI 修改"
+	_ai_add_message("system", "已撤销上次 AI 修改，恢复到应用 AI 草稿之前的项目。")
+	if _screen == "editor" or _screen == "home":
+		_show_editor()
+		_set_status("已撤销上次 AI 修改", Color(0.55, 1.0, 0.7))
+	if is_instance_valid(_ai_layer):
+		_ai_show_chat_view_after_action()
+
+
+func _ai_show_chat_view_after_action() -> void:
+	_ai_view = "chat"
+	_ai_render()
+
+
+func _ai_clear_chat() -> void:
+	if _ai_busy:
+		_ai_stop_requested = true
+		if _ai_http != null and is_instance_valid(_ai_http):
+			_ai_canceling = true
+			_ai_http.cancel_request()
+		_ai_turn_id += 1
+		_ai_busy = false
+	_ai_messages.clear()
+	_ai_history.clear()
+	_ai_draft = {}
+	_ai_draft_reply = ""
+	_ai_draft_notes = ""
+	_ai_draft_summary = ""
+	_ai_draft_valid = false
+	_ai_draft_cover_missing = false
+	_ai_draft_warnings.clear()
+	_ai_draft_errors.clear()
+	_ai_input_text = ""
+	_ai_status = "就绪"
+	_ai_add_message("assistant", _ai_welcome_text())
+	_ai_render()
