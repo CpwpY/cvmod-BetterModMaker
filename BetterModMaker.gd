@@ -1,6 +1,7 @@
 extends Node
-## BetterModMaker — 模组工坊（0.70+）
-## 游戏内用积木做本机单机 mod：球员（积木技能）+ 封面上传 + 校验 + 安装/导出 + 一键上架 + 导入本地 mod 上架。
+## BetterModMaker — 模组工坊 v5.0.0（0.70+ 通用本地 Mod 工坊）
+## 球员（积木/原语/进阶 ActionNode）+ 通用本地扩展（聊天面板/快捷短语/背景/HUD/本地音乐/离线目标分/自定义 GDScript）
+## + BYOK AI 多类型草稿 + 统一校验/安装/导出/上架。
 ## 入口：设置 → Mod → 「模组工坊」。
 ## GitHub 登录：OAuth Device Flow（8 位码），不填 Token；Client ID 公开，Client Secret 不进 mod。
 
@@ -275,6 +276,7 @@ var _ai_last_snapshot_dir := ""
 
 func apply(_mod_root: String) -> void:
 	_booted = true
+	_self_root = _mod_root
 	process_priority = 1000
 	set_process(true)
 	_ensure_dirs()
@@ -549,7 +551,7 @@ func _show_home() -> void:
 	_cover_tex = null
 	_clear(_content)
 	_content.add_child(_label("模组工坊（BetterModMaker）", 26))
-	_content.add_child(_label("做本机单机 mod：积木搭球员技能 · 上传封面 · 校验 · 安装/导出 · 一键上架 · 导入本地 mod 上架", 15, Color(0.7, 0.85, 1.0), true))
+	_content.add_child(_label("通用本地 Mod 工坊：球员（积木/原语/进阶脚本）＋ 本地扩展（聊天面板/快捷短语/背景/标语 HUD/音乐/离线目标分/自定义本地脚本）。上传封面 · 校验 · 安装/导出 · 一键上架", 15, Color(0.7, 0.85, 1.0), true))
 	var acc_row := HBoxContainer.new()
 	acc_row.add_theme_constant_override("separation", 10)
 	_content.add_child(acc_row)
@@ -565,14 +567,14 @@ func _show_home() -> void:
 	var new_row := HBoxContainer.new()
 	new_row.add_theme_constant_override("separation", 10)
 	_content.add_child(new_row)
-	new_row.add_child(_btn("＋ 新建球员（空）", _new_empty_player, 190, 44))
-	new_row.add_child(_btn("＋ 从模板新建…", _show_template_modal, 190, 44))
-	new_row.add_child(_btn("AI 对话做 Mod", _ai_new_project, 190, 44))
-	new_row.add_child(_btn("导入本地 mod 上架", _choose_import_dir, 190, 44))
+	new_row.add_child(_btn("＋ 新建球员（空）", _new_empty_player, 180, 44))
+	new_row.add_child(_btn("＋ 从模板新建…", _show_template_modal, 180, 44))
+	new_row.add_child(_btn("AI 对话做 Mod", _ai_new_project_menu, 180, 44))
+	new_row.add_child(_btn("导入本地 mod 上架", _choose_import_dir, 180, 44))
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	new_row.add_child(spacer2)
-	_content.add_child(_label("4.2：积木工坊 + AI 助手（BYOK，DeepSeek 等 OpenAI 兼容接口，对话生成积木/进阶脚本草稿）+ 导入本地 mod 上架。全部本机单机，不做联机/联网 mod；AI 只出草稿，应用/上架由你确认。", 14, Color(0.65, 0.72, 0.82), true))
+	_content.add_child(_label("5.0：BYOK AI 助手现在既做球员，也能做本地扩展：聊天面板增强、自定义快捷短语、霓虹/图片背景、屏幕标语 HUD、本地音乐（附音频或合成旋律）、离线目标分规则、通用本地 GDScript 工具。全部纯本机、无需服务器；AI 只出草稿，校验/编译通过后由你确认应用与上架。", 14, Color(0.65, 0.72, 0.82), true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, 320)
@@ -604,7 +606,7 @@ func _refresh_projects() -> void:
 			_home_projects_box.add_child(_project_card(name, data))
 			found += 1
 	if found == 0:
-		_home_projects_box.add_child(_label("还没有作品：点上面的「新建球员」或「导入本地 mod 上架」开始。", 17, Color(0.75, 0.8, 0.9)))
+		_home_projects_box.add_child(_label("还没有作品：点「新建球员」「从模板新建…」（含本地扩展模板）或「AI 对话做 Mod」开始；也可「导入本地 mod 上架」。", 17, Color(0.75, 0.8, 0.9)))
 
 
 func _project_card(dir_name: String, data: Dictionary) -> Control:
@@ -631,7 +633,7 @@ func _project_card(dir_name: String, data: Dictionary) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
 	var t := str(data.get("display_name", data.get("mod_id", dir_name)))
-	info.add_child(_label("%s  ·  %s  ·  v%s" % [t, ("球员" if str(data.get("type", "player")) == "player" else "导入的本地 mod"), str(data.get("version", "1.0.0"))], 19, Color(1, 1, 1)))
+	info.add_child(_label("%s  ·  %s  ·  v%s" % [t, _project_kind_label(data), str(data.get("version", "1.0.0"))], 19, Color(1, 1, 1)))
 	info.add_child(_label("ID：%s  ·  %s" % [str(data.get("mod_id", "")), ("已上架" if not str(data.get("uploaded_repo", "")).is_empty() else ("已导出" if bool(data.get("exported", false)) else "草稿"))], 14, Color(0.65, 0.8, 0.95)))
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 6)
@@ -759,17 +761,22 @@ func _show_editor() -> void:
 	_script_edit = null
 	_readme_edit = null
 	_readme_dirty = false
+	_local_tpl_opt = null
+	_local_param_edits.clear()
+	_local_asset_label = null
 	_mm_canvas = null
 	_mm_blocks_scroll = null
 	_normalize_project(_project)
 	_cover_tex = _load_cover_texture(_project_dir, _project)
 	_clear(_content)
 	var is_import := str(_project.get("type", "player")) == "import"
+	var is_local := _bmm_type(_project) == "local"
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	_content.add_child(top)
 	top.add_child(_btn("← 返回首页", _show_home, 100, 34, 14))
-	top.add_child(_label(("导入的本地 mod：" if is_import else "球员：") + str(_project.get("display_name", "")), 21))
+	var kind_title := "导入的本地 mod：" if is_import else ("本地扩展：" if is_local else "球员：")
+	top.add_child(_label(kind_title + str(_project.get("display_name", "")), 21))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
@@ -797,6 +804,8 @@ func _show_editor() -> void:
 	_build_cover_row(body, is_import)
 	if is_import:
 		_build_import_fields(body)
+	elif is_local:
+		_build_local_fields(body)
 	else:
 		_build_player_fields(body)
 		_build_blocks(body)
@@ -1428,6 +1437,9 @@ func _normalize_stmt(b: Dictionary) -> Dictionary:
 
 func _normalize_project(p: Dictionary) -> void:
 	if p.is_empty():
+		return
+	if str(p.get("type", "")) == "local":
+		_normalize_local_project(p)
 		return
 	var scripts: Array = []
 	var raw: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
@@ -3066,6 +3078,9 @@ func _show_blocks_help() -> void:
 
 
 func _on_advanced_toggled(on: bool) -> void:
+	if _bmm_type(_project) == "local":
+		_local_refresh_adv_state(on)
+		return
 	_project["advanced"] = on
 	if on:
 		if str(_script_edit.text).strip_edges().is_empty() or str(_project.get("script", "")).strip_edges().is_empty():
@@ -3285,8 +3300,9 @@ func _show_template_modal() -> void:
 	_ensure_modal()
 	_modal_kind = "templates"
 	var v := _modal_content()
-	v.add_child(_label("从模板新建球员", 24))
-	v.add_child(_label("选一个真实角色 / 机制当起点；建好后可以继续拖积木、改参数或用高级脚本。", 14, Color(0.8, 0.87, 0.96), true))
+	v.add_child(_label("从模板新建（球员 / 本地扩展）", 24))
+	v.add_child(_label("上半区是球员模板（积木/动作脚本）；下半区是无需服务器的本地扩展模板（聊天/背景/界面/音乐/离线规则/通用脚本）。", 14, Color(0.8, 0.87, 0.96), true))
+	v.add_child(_label("▸ 球员模板（拖积木、改参数或高级 ActionNode 脚本）", 16, Color(1.0, 0.85, 0.45)))
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 330)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3308,6 +3324,21 @@ func _show_template_modal() -> void:
 		row.add_child(vv)
 		vv.add_child(_label(str(d.get("name", "")), 15, Color(1, 0.92, 0.7)))
 		vv.add_child(_label(str(d.get("desc", "")), 12, Color(0.75, 0.82, 0.92), true))
+	list.add_child(HSeparator.new())
+	list.add_child(_label("▸ 本地扩展模板（纯本机、无需服务器；参数可在编辑器继续改，或让 AI 帮你改）", 16, Color(0.55, 0.92, 1.0), true))
+	for ld in _local_template_defs():
+		var lrow := HBoxContainer.new()
+		lrow.add_theme_constant_override("separation", 8)
+		list.add_child(lrow)
+		var lb0 := _btn("说明", _show_local_template_info.bind(str(ld.get("id", ""))), 68, 36, 13)
+		lb0.tooltip_text = "查看这个本地模板的作用、参数和生成的代码"
+		lrow.add_child(lb0)
+		lrow.add_child(_btn("新建", _template_pick.bind(str(ld.get("id", ""))), 70, 36, 14))
+		var lv := VBoxContainer.new()
+		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lrow.add_child(lv)
+		lv.add_child(_label(str(ld.get("name", "")) + "　〔" + str(ld.get("category", "")) + "〕", 15, Color(1.0, 0.92, 0.7)))
+		lv.add_child(_label(str(ld.get("desc", "")), 12, Color(0.75, 0.82, 0.92), true))
 	v.add_child(sc)
 	var row2 := HBoxContainer.new()
 	v.add_child(row2)
@@ -3319,7 +3350,10 @@ func _show_template_modal() -> void:
 
 func _template_pick(tid: String) -> void:
 	_close_modal()
-	_new_from_template(tid)
+	if tid.begins_with("local_"):
+		_new_local_project(tid)
+	else:
+		_new_from_template(tid)
 
 
 func _on_save_pressed() -> void:
@@ -3334,6 +3368,10 @@ func _collect_editor() -> void:
 	for k in ["mod_id", "display_name", "author", "version", "description"]:
 		if _fields.has(k) and is_instance_valid(_fields[k]):
 			_project[k] = str(_fields[k].text).strip_edges()
+	if _bmm_type(_project) == "local":
+		_collect_local_fields()
+		_cover_tex = _load_cover_texture(_project_dir, _project)
+		return
 	if str(_project.get("type", "player")) == "player":
 		for k in ["color", "outline_color"]:
 			if _fields.has(k) and is_instance_valid(_fields[k]):
@@ -3974,7 +4012,7 @@ func _generate_action_script(p: Dictionary) -> String:
 	var effects: Array = p.get("effects", []) if p.get("effects", []) is Array else []
 	var functions: Array = p.get("functions", []) if p.get("functions", []) is Array else []
 	var helpers := {"pull_self": false, "shoot": false, "time_stop": false, "eat_ball": false, "build_wall": false, "follow_line": false}
-	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）v4.2", "## 多事件 + AI 钩子 + 原生动作 + 表达式/变量/列表/对象 + 自定义效果/Buff + 节点/音频原语；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}", "var _mm_owned: Array = []", "var _mm_fx: Array = []", "var _mm_poll_ready := false", "var _mm_prev_hit := -1", "var _mm_prev_falled := false", "var _mm_prev_service := false", "var _mm_prev_own := -1", "var _mm_prev_other := -1"]
+	var lines: Array[String] = ["extends ActionNode", "## Generated by BetterModMaker（模组工坊）v5.0.0", "## 多事件 + AI 钩子 + 原生动作 + 表达式/变量/列表/对象 + 自定义效果/Buff + 节点/音频原语；由「积木画布」生成。", "", "var _mm_vars: Dictionary = {}", "var _mm_owned: Array = []", "var _mm_fx: Array = []", "var _mm_poll_ready := false", "var _mm_prev_hit := -1", "var _mm_prev_falled := false", "var _mm_prev_service := false", "var _mm_prev_own := -1", "var _mm_prev_other := -1"]
 	var seen_events := {}
 	var poll_keys := ["ball_hit", "ball_land", "score", "round_start", "round_end"]
 	var frame_blocks: Array = []
@@ -4435,6 +4473,8 @@ func _build_files(p: Dictionary) -> Dictionary:
 	var is_import := str(p.get("type", "player")) == "import"
 	if is_import:
 		return _build_import_files(p)
+	if str(p.get("type", "player")) == "local":
+		return _build_local_files(p)
 	var id := str(p.get("mod_id", "")).strip_edges()
 	var anti := PROJECTS.path_join(_project_dir).path_join("cover.png")
 	var cover_path := anti if FileAccess.file_exists(anti) else ""
@@ -4500,6 +4540,8 @@ func _build_readme(p: Dictionary) -> String:
 	var custom := str(p.get("readme", ""))
 	if not custom.strip_edges().is_empty():
 		return custom
+	if _bmm_type(p) == "local":
+		return _local_readme(p)
 	var is_import := str(p.get("type", "player")) == "import"
 	var id := str(p.get("mod_id", ""))
 	var t := "# %s\n\n" % str(p.get("display_name", id))
@@ -4701,6 +4743,9 @@ func _validate_project(p: Dictionary) -> Array:
 		else:
 			var scans := _scan_mod_tree(src)
 			errs.append_array(scans.get("errors", []))
+		return _dedupe_errs(errs)
+	if _bmm_type(p) == "local":
+		_local_validate_project(p, errs)
 		return _dedupe_errs(errs)
 	# player fields
 	for k in ["cost", "set_ball_order", "first_dig_order", "spike_order"]:
@@ -5587,6 +5632,8 @@ func _on_dialog_file(path: String) -> void:
 	_dialog_mode = ""
 	if kind == "cover":
 		_on_cover_selected(path)
+	elif kind == "local_asset":
+		_on_local_asset_selected(path)
 
 
 func _on_dialog_dir(path: String) -> void:
@@ -5842,6 +5889,11 @@ func _ai_project_snapshot_for_ai() -> Dictionary:
 	var snap: Dictionary = _project.duplicate(true)
 	for k in ["cover", "uploaded_repo", "installed", "exported", "exported_repo", "import_source", "delisted_repo"]:
 		snap.erase(k)
+	if _bmm_type(_project) == "local":
+		snap["type"] = "local"
+		if not bool(snap.get("advanced", false)):
+			snap["script"] = ""
+		return snap
 	snap["type"] = "player"
 	if not bool(snap.get("advanced", false)):
 		snap["script"] = ""
@@ -5900,9 +5952,16 @@ func _ai_allowed_fields() -> Array:
 
 ## 把模型提出的 project 合并到当前项目，规范化 + 校验 + 编译，返回审查结果（不改 _project）。
 func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
+	var local := _bmm_type(current) == "local"
 	var d: Dictionary = current.duplicate(true)
 	var allowed := _ai_allowed_fields()
+	if local:
+		allowed = ["display_name", "author", "version", "description", "readme", "template", "params", "script", "advanced"]
 	var ignored: Array = []
+	var old_tid := str(current.get("template", ""))
+	var proposed_template := ""
+	if local and proposed.get("template") is String:
+		proposed_template = str(proposed.get("template", "")).strip_edges()
 	for k in proposed.keys():
 		var ks := str(k)
 		if not allowed.has(ks):
@@ -5911,6 +5970,31 @@ func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
 		var v = proposed[k]
 		if ks == "advanced":
 			d["advanced"] = bool(v)
+		elif ks == "template":
+			if local and v is String:
+				d["template"] = str(v).strip_edges()
+			else:
+				ignored.append(ks)
+		elif ks == "params":
+			if local and v is Dictionary:
+				var target_tid := proposed_template if not proposed_template.is_empty() else str(d.get("template", ""))
+				var tdef := _local_template_def(target_tid)
+				if not tdef.is_empty():
+					var merged: Dictionary = {}
+					var cur_p: Dictionary = d.get("params", {}) if d.get("params", {}) is Dictionary else {}
+					for f in tdef.get("params", []):
+						if not (f is Dictionary):
+							continue
+						var pk := str(f.get("key", ""))
+						if v.has(pk):
+							merged[pk] = v[pk]
+						elif target_tid == old_tid and cur_p.has(pk):
+							merged[pk] = cur_p[pk]
+					d["params"] = merged
+				else:
+					d["params"] = v.duplicate(true)
+			else:
+				ignored.append(ks)
 		elif ks in ["scripts", "functions", "effects", "blocks"]:
 			if v is Array:
 				d[ks] = v.duplicate(true)
@@ -5919,10 +6003,74 @@ func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
 		elif ks == "script":
 			if v is String:
 				d["script"] = v
+			else:
+				ignored.append(ks)
 		elif v is Dictionary or v is Array:
 			d[ks] = v.duplicate(true)
 		else:
 			d[ks] = v
+	if local:
+		d["type"] = "local"
+		d["mod_id"] = str(current.get("mod_id", ""))
+		for k in ["assets", "cover", "uploaded_repo", "installed", "exported", "exported_repo", "created_at", "updated_at"]:
+			if current.has(k):
+				d[k] = current[k]
+		if not proposed_template.is_empty() and proposed_template != old_tid:
+			if not proposed.has("advanced"):
+				d["advanced"] = proposed_template == "local_custom_script"
+			if proposed_template != "local_custom_script" and not proposed.has("advanced"):
+				d["script"] = ""
+			if proposed_template == "local_custom_script" and not proposed.has("advanced") and not proposed.has("script"):
+				d["script"] = _local_starter_script(d)
+		elif proposed_template == "local_custom_script" and not proposed.has("advanced") and proposed.has("script"):
+			d["advanced"] = true
+		_normalize_local_project(d)
+		if not bool(d.get("advanced", false)):
+			d["script"] = _generate_local_script(d)
+		var raw_errs: Array = _validate_project(d)
+		var errs: Array = []
+		var cover_missing := false
+		for e in raw_errs:
+			if str(e).contains("封面"):
+				cover_missing = true
+			else:
+				errs.append(e)
+		var warns: Array = []
+		var is_adv := bool(d.get("advanced", false))
+		var script := str(d.get("script", ""))
+		if is_adv:
+			var scan := _ai_scan_local_script(script)
+			for e2 in scan.get("errors", []):
+				if not errs.has(e2):
+					errs.append(e2)
+			warns.append_array(scan.get("warnings", []))
+		if not script.strip_edges().is_empty():
+			var comp := _compile_local_script(script)
+			if not comp.is_empty() and not errs.has(comp):
+				errs.append(comp)
+		return {"draft": d, "errors": _dedupe_errs(errs), "cover_missing": cover_missing, "warnings": warns, "ignored": ignored}
+	# ---- player project (v4.2 behaviour preserved) ----
+	for k in proposed.keys():
+		var ks2 := str(k)
+		if not _ai_allowed_fields().has(ks2):
+			if not ignored.has(ks2):
+				ignored.append(ks2)
+			continue
+		var v2 = proposed[k]
+		if ks2 == "advanced":
+			d["advanced"] = bool(v2)
+		elif ks2 in ["scripts", "functions", "effects", "blocks"]:
+			if v2 is Array:
+				d[ks2] = v2.duplicate(true)
+			elif not ignored.has(ks2):
+				ignored.append(ks2)
+		elif ks2 == "script":
+			if v2 is String:
+				d["script"] = v2
+		elif v2 is Dictionary or v2 is Array:
+			d[ks2] = v2.duplicate(true)
+		else:
+			d[ks2] = v2
 	d["type"] = "player"
 	d["mod_id"] = str(current.get("mod_id", ""))
 	for k in ["cover", "uploaded_repo", "installed", "exported", "exported_repo", "created_at", "updated_at"]:
@@ -5943,27 +6091,26 @@ func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
 		d["script"] = str(d.get("script", ""))
 	else:
 		d["script"] = _generate_action_script(d)
-	var raw_errs: Array = _validate_project(d)
-	var errs: Array = []
-	var cover_missing := false
-	for e in raw_errs:
-		if str(e).contains("封面"):
-			cover_missing = true
+	var raw_errs_p: Array = _validate_project(d)
+	var errs_p: Array = []
+	var cover_missing_p := false
+	for ep in raw_errs_p:
+		if str(ep).contains("封面"):
+			cover_missing_p = true
 		else:
-			errs.append(e)
-	var warns: Array = []
-	var script := str(d.get("script", ""))
-	var scan := _ai_scan_script(script)
+			errs_p.append(ep)
+	var warns_p: Array = []
+	var script_p := str(d.get("script", ""))
+	var scan_p := _ai_scan_script(script_p)
 	if advanced:
-		for e in scan.get("errors", []):
-			if not errs.has(e):
-				errs.append(e)
-		warns.append_array(scan.get("warnings", []))
-	var comp := _ai_compile_script(script)
-	if not comp.is_empty():
-		errs.append(comp)
-	return {"draft": d, "errors": errs, "cover_missing": cover_missing, "warnings": warns, "ignored": ignored}
-
+		for e3 in scan_p.get("errors", []):
+			if not errs_p.has(e3):
+				errs_p.append(e3)
+		warns_p.append_array(scan_p.get("warnings", []))
+	var comp_p := _ai_compile_script(script_p)
+	if not comp_p.is_empty():
+		errs_p.append(comp_p)
+	return {"draft": d, "errors": errs_p, "cover_missing": cover_missing_p, "warnings": warns_p, "ignored": ignored}
 
 func _ai_steps_count(scripts: Array) -> int:
 	var n := 0
@@ -5974,6 +6121,8 @@ func _ai_steps_count(scripts: Array) -> int:
 
 
 func _ai_summarize_draft(current: Dictionary, draft: Dictionary) -> String:
+	if _bmm_type(current) == "local" or _bmm_type(draft) == "local":
+		return _ai_summarize_local_draft(current, draft)
 	var lines: Array = []
 	var labels := {"display_name": "显示名", "author": "作者", "version": "版本", "description": "简介", "cost": "金币花费", "color": "主色", "outline_color": "描边色"}
 	for k in ["display_name", "author", "version", "description", "cost", "color", "outline_color"]:
@@ -6028,8 +6177,10 @@ func _ai_format_errors(errs: Array) -> String:
 
 ## 给模型的完整系统提示：角色 + 严格 JSON 协议 + 积木/进阶脚本能力表 + 示例 + 安全限制。
 func _ai_system_prompt() -> String:
+	if _bmm_type(_project) == "local":
+		return _ai_local_system_prompt()
 	var p: Array = []
-	p.append("你是《赛博排球》（Cyber Volleyball）的模组工坊 BetterModMaker 里的 AI 助手，帮玩家通过对话制作/修改「球员 Mod」（新角色、技能、属性、规则、特效、AI 行为等）。说中文，直接、清楚、像在帮玩家搭积木。")
+	p.append("你是《赛博排球》（Cyber Volleyball）的模组工坊 BetterModMaker 里的 AI 助手，当前项目是「球员 Mod」：帮玩家通过对话制作/修改新角色、技能、属性、特效、AI 行为等。说中文，直接、清楚、像在帮玩家搭积木。本工坊也支持通用本地扩展（聊天面板/快捷短语/背景/音乐/标语 HUD/离线目标分/自定义本地脚本），那些由首页「AI 对话做 Mod → 本地扩展」的独立会话处理。")
 	p.append("")
 	p.append("【输出协议（必须严格遵守）】")
 	p.append("你每次回复必须是一个合法的 json 对象（不要 markdown 代码围栏、不要 JSON 以外的任何文字），结构：")
@@ -6042,7 +6193,7 @@ func _ai_system_prompt() -> String:
 	p.append("- 你只能修改当前球员项目；`type` 固定 player，`mod_id` 固定为当前项目的 `" + str(_project.get("mod_id", "")) + "`（不要改 mod_id）。")
 	p.append("- 允许你修改的顶层字段：display_name（显示名）、author、version（如 1.0.1）、description（市场简介）、readme（Markdown 说明，可空）、cost、color、outline_color、各数值属性、scripts（积木事件帽子）、functions（自定义积木函数）、effects（自定义效果）、advanced、script、event、blocks。")
 	p.append("- 当前项目若还没有封面，你不需要生成封面；玩家会自己上传。不要因为缺封面而拒绝给出草稿。")
-	p.append("- 本工坊只做球员 Mod；不要承诺做聊天框/语音/网络/独立 UI 类通用 Mod。玩家要这些时说明当前不支持，可建议球员玩法范围内可做的。")
+	p.append("- 当前对话只能修改这个球员项目；不要在本项目里承诺做聊天面板/背景/音乐/通用本地工具等非球员 Mod。玩家要这些时，请说明可以让他在首页点「AI 对话做 Mod」选择「本地扩展」新建对应项目（聊天面板、快捷短语、背景、标语 HUD、本地音乐、离线目标分、自定义本地脚本）；语音/服务器/联机同步/回放格式改写/深度训练 AI 当前不做。")
 	p.append("- 参考/模仿只限原版角色与规则机制；不要复刻其他玩家制作的 Mod、受版权保护的角色名/剧情/美术，不要生成违规内容。")
 	p.append("")
 	p.append("【积木版（推荐大多数需求；advanced=false）】")
@@ -6115,9 +6266,9 @@ func _ai_system_prompt() -> String:
 	p.append("- 只能使用游戏已有的类/单例/API；文件/目录/环境变量/ProjectSettings/ResourceLoader/ResourceSaver/HTTP/WebSocket/Steam/Net/Engine/ClassDB/JavaScriptBridge/读取 account.json 或 ai_config.json 一律禁止（会被工坊拦截）。也不要用 get_node/get_tree/find_child/get_parent/load/preload 访问场景树或其他资源（计时可用 `await wait(秒)` 或积木的等待）；不访问外部文件或网络。")
 	p.append("- 不要复制其他玩家 Mod 的脚本；不要使用不存在的 API；不确定的属性宁可用 ActionNode 已有方法。")
 	p.append("- ActionNode 自带成员：player（当前 Player）、ball（RoundManager.ball）、team（player.team）、team_dir（队伍进攻方向）、ai_enabled、ai_frame_counter。")
-	p.append("- 常用原生方法：jump(force: float)、dash(dir: Vector2 = ...)、dash_target_ball()、dash_ball()、up_dash()、down_dash()、dash_team()、move(x: float)、move_default(buf: int = 0)、move_defend()、move_under_ball(buf: int = 0)、move_ball(buf: int = 0)、move_ready_atk(buf: int = 0)、protect_akter(buf: int = 0)、dig(type, is_cancel=false)、AI_atk(type)、AI_dig()、AI_block()、high_atk(type)、second_ball()、first_dig()、ready_order_atk(buf = 0)、service()、wait(sec: float) -> bool、is_on_floor()、is_on_wall()、skill() -> bool。")
+	p.append("- 常用原生方法：jump(force: float)、dash(dir: Vector2 = ...)、dash_target_ball()、dash_ball()、up_dash()、down_dash()、dash_team()、move(x: float)、move_default(buf: int = 0)、move_defend()、move_under_ball(buf: int = 0)、move_ball(buf: int = 0)、move_ready_atk(buf: int = 0)、protect_akter(buf: int = 0)、dig(type, is_cancel=false)、AI_atk(type)、AI_dig()、AI_block()、high_atk(type)、second_ball()、first_dig()、ready_order_atk(buf = 0)、service()、wait(sec: float) -> bool、is_on_floor()、is_on_wall()、skill() -> bool。0.72.10 起 dash/up_dash/down_dash 只做位移、不再触发完美格挡，只有真实 Jump 按下输入可触发；不要用 dash 当格挡。成功完美格挡会恢复原生冷却（含 player.skill_cd），自定义冷却会被清；格挡成功后 0.6s 内 dig_rpc 会被原生死锁拦截。")
 	p.append("- 可重写的回调：skill() -> bool（按技能键；返回是否成功消耗/释放）、ai()、AI()、OnStateChange(value)、_process(delta)、_physics_process(delta)、player_atk_add_force(type: Player.AtkType, force: BaseForce)、on_player_dig(value: Player.DigType, is_cancel: bool, angle: Vector2, length: float)；伤害/触球等回调可参考原版 ActionNode。")
-	p.append("- 常用对象字段：player.global_position、player.velocity、player.color、player.team、player.is_local、player.is_hit、player.st_value、player.skill_cd、player.cost、player.jump_force、player.final_spike_force；ball.global_position、ball.velocity、ball.is_service、ball.is_falled、ball.is_hit、ball.hit_times、ball.belonging、ball.atker、ball.add_force(vector, duration?)、ball.force_arr；own/other 在积木表达式里是双方分数；脚本里可用 Game / LevelManager / team / player.team。拿不准的字段请少用，保持脚本简短可靠。")
+	p.append("- 常用对象字段：player.global_position、player.velocity、player.color、player.team、player.is_local、player.is_hit、player.st_value、player.skill_cd、player.jump_force、player.final_spike_force；ball.global_position、ball.velocity、ball.is_service、ball.is_falled、ball.hit_times、ball.belonging、ball.atker、ball.force_arr；ball.add_force(dir: Vector2, value: float, time: float)（三个参数，无 duration 重载）；own/other 在积木表达式里是双方分数；脚本里可用 Game / LevelManager / team / player.team。不要使用 player.cost（Player 没有该字段，金币花费在 PlayerConfig/球员卡上）或 ball.is_hit（Ball 没有该字段）。拿不准的字段请少用，保持脚本简短可靠。")
 	p.append("- 原版效果类可参考：IceBuff.new(ball, player.color)、ShockwaveBuff.new(ball, player.color)、ViolenceBuff.new(ball, player.color, player.final_spike_force)、LineEffect.new(player, ball, 1.0, player.color)；音效用 SoundManager.<name>.play()（如 ice/claw/shooter/hunter/builder/eater）。")
 	p.append("- 下面是由本工坊积木自动生成的脚本文本（TARGET 是积木版生成代码，仅供观察 extends ActionNode / player / ball / SoundManager 等的真实写法；不要调用其中的 _mm_ 私有辅助函数，除非你自己完整定义它们）：")
 	var raw_rule: String = _template_raw_script("rule")
@@ -6151,7 +6302,9 @@ func _ai_build_api_messages(user_text: String) -> Array:
 
 
 func _ai_welcome_text() -> String:
-	return "我是模组工坊的 AI 助手。告诉我你想做什么球员/技能/改动，比如：\n• 「做一个角色：按技能时己方分数直接到 25，只在闯关模式生效」\n• 「扣球出球时给球加向上的力，冷却 8 秒」\n• 「给我设计三个不同风格的技能并做成积木」\n复杂逻辑也可以让我写进阶脚本（GDScript）。我会先出草稿；你预览后点「应用到编辑器」，再上传封面、校验、一键上架。"
+	if _bmm_type(_project) == "local":
+		return "我是模组工坊的通用本地 Mod AI 助手。当前项目是本地扩展（纯本机、无需服务器）。你可以直接用中文说想要什么，比如：\n• 「聊天框太小，帮我放大字号和历史行数」→ 官方 chat 配置模板\n• 「把快捷发言改成：好球、稳住、我来、漂亮、GG，金黄色」→ 快捷短语模板\n• 「做一套青紫色霓虹星空背景，压暗轻一点」或「用我上传的图片当背景」→ 背景模板\n• 「右下角显示我的战队口号 HUD，按 F9 开关」→ 标语卡片模板\n• 「做一首 120 BPM 的 8-bit 循环 BGM」或「用我附加的音乐当 BGM」→ 本地音乐模板\n• 「离线闯关目标分改成 15 分」→ 目标分规则模板\n• 「做一个本机计时器 / 连击计数器 HUD」→ 通用本地脚本（AI 写 GDScript）\n我会先出草稿（模板参数或脚本）；你预览并点「应用到编辑器」，上传封面、校验后安装/导出/一键上架。AI 不自动上架，也不做需要服务器/联机的 mod。"
+	return "我是模组工坊的 AI 助手。当前项目是球员 Mod：告诉我你想做什么球员/技能/改动，比如：\n• 「做一个角色：按技能时己方分数直接到 25，只在闯关模式生效」\n• 「扣球出球时给球加向上的力，冷却 8 秒」\n• 「给我设计三个不同风格的技能并做成积木」\n复杂逻辑也可以让我写进阶 ActionNode 脚本（GDScript）。我会先出草稿；你预览后点「应用到编辑器」，再上传封面、校验、一键上架。想聊天面板/背景/音乐/标语 HUD/离线规则等本地扩展，请回首页用「AI 对话做 Mod → 本地扩展」。"
 
 
 func _ai_new_project() -> void:
@@ -6857,7 +7010,10 @@ func _ai_run_turn(text: String) -> void:
 		var m := _ai_merge_draft(_project, proposed)
 		var errs: Array = m.get("errors", [])
 		if bool(m.get("draft", {}).get("advanced", false)) and not bool(cfg.get("allow_advanced", true)):
-			errs.append("AI 设置里关闭了「允许 AI 生成/修改进阶脚本」：请改用积木版（advanced=false）实现，或让玩家先在 AI 设置里开启。")
+			if _bmm_type(m.get("draft", {})) == "local":
+				errs.append("AI 设置里关闭了「允许 AI 生成/修改进阶脚本」：请改用内置本地模板（template=local_xxx、advanced=false）实现，或让玩家先在 AI 设置里开启。")
+			else:
+				errs.append("AI 设置里关闭了「允许 AI 生成/修改进阶脚本」：请改用积木版（advanced=false）实现，或让玩家先在 AI 设置里开启。")
 		if proposed.is_empty():
 			errs.append("project 为空：没有给出任何要修改的字段")
 		if errs.is_empty():
@@ -6988,3 +7144,1272 @@ func _ai_clear_chat() -> void:
 	_ai_status = "就绪"
 	_ai_add_message("assistant", _ai_welcome_text())
 	_ai_render()
+
+
+
+# ============================ v5.0 通用本地扩展（Local Mods） ============================
+
+const LOCAL_TYPE := "local"
+const LOCAL_ASSET_MAX_BYTES := 24 * 1024 * 1024
+const LOCAL_AI_HARD := [
+	"account.json", "ai_config.json", "BetterModMaker", "_account", "ai_config",
+	"OS.", "static var", "static func", "class_name", "@tool",
+	"FileAccess", "DirAccess", "ConfigFile", "ResourceLoader", "ResourceSaver", "ProjectSettings",
+	"Engine.", "ClassDB.", "JavaScriptBridge", "get_script", "@rpc",
+	"load(", "preload(",
+	"HTTPRequest", "HTTPClient", "WebSocketPeer", "WebSocketMultiplayerPeer", "WebSocketClient",
+	"StreamPeerTCP", "StreamPeerTLS", "StreamPeer", "UDPServer", "PacketPeerUDP", "PacketPeer",
+	"Steam.", "Net.", "MirrorFetcher", "Client.", "ServerProcessor",
+]
+
+var _self_root := ""
+var _local_tpl_opt: OptionButton
+var _local_param_edits: Dictionary = {}
+var _local_asset_label: Label
+var _local_asset_slot := ""
+
+
+func _bmm_type(p: Dictionary) -> String:
+	var t := str(p.get("type", "player"))
+	if t == "local" or t == "import":
+		return t
+	return "player"
+
+
+func _project_kind_label(data: Dictionary) -> String:
+	var t := _bmm_type(data)
+	if t == "local":
+		var def := _local_template_def(str(data.get("template", "")))
+		if def.is_empty():
+			return "本地扩展"
+		return "本地扩展·" + str(def.get("category", ""))
+	if t == "import":
+		return "导入的本地 mod"
+	return "球员"
+
+
+func _lpf(key: String, label: String, kind: String, dv, hint: String = "", min_v = null, max_v = null, options: Array = []) -> Dictionary:
+	return {"key": key, "label": label, "kind": kind, "default": dv, "hint": hint, "min": min_v, "max": max_v, "options": options}
+
+
+func _local_template_defs() -> Array:
+	return [
+		{
+			"id": "local_chat_panel", "name": "聊天面板增强（官方 chat 配置）", "category": "聊天/消息",
+			"mod_id": "MyChatPanel", "display_name": "我的聊天面板", "use_script": false, "file": "",
+			"desc": "放大/缩小游戏聊天窗口、字号、历史行数与单条消息长度；只使用游戏官方 ModLoader 的 chat 配置，不需要脚本、不改聊天协议。",
+			"usage": "安装后重启游戏（或回标题重载 Mod）生效；打开游戏聊天窗口即可看到新的字号、尺寸、历史行数和单条消息长度。可在「设置 → Mod」里停用/卸载恢复游戏默认。",
+			"params": [
+				_lpf("max_lines", "最大聊天历史行数", "int", 120, "越大保留越多；游戏默认 60", 10, 500),
+				_lpf("max_length", "单条消息最大长度（字符）", "int", 200, "游戏默认 120", 20, 500),
+				_lpf("font_size", "聊天字号（0=游戏默认）", "int", 18, "建议 16–24；0 跟随游戏设置", 0, 48),
+				_lpf("width", "聊天窗口宽（像素）", "int", 520, "游戏默认约 300", 240, 1600),
+				_lpf("height", "聊天窗口高（像素）", "int", 340, "游戏默认约 287", 160, 1400),
+				_lpf("x", "窗口 X（-1=保持默认位置）", "int", -1, "相对屏幕像素；-1 不覆盖位置", -1, 5000),
+				_lpf("y", "窗口 Y（-1=保持默认位置）", "int", -1, "相对屏幕像素；-1 不覆盖位置", -1, 5000),
+			],
+		},
+		{
+			"id": "local_quick_replies", "name": "自定义快捷短语（快捷聊天按钮）", "category": "聊天/消息",
+			"mod_id": "MyQuickReplies", "display_name": "我的快捷短语", "use_script": true, "file": "local_quick_replies.gd.txt",
+			"desc": "把游戏聊天框旁的 5 个快捷发言按钮改成你自己的短语和颜色；点按钮或按数字键发送。只改本机 UI，不联网。",
+			"usage": "安装后重启游戏生效。打开聊天框（默认 T/Enter 或 /）后，会看到右侧快捷按钮变成你配置的短语；点击或按对应数字键发送。每条最多 5 个字符（游戏原快捷消息 `OneFastMessageButton` 的上限）。可在依赖/停用时恢复原始按钮。",
+			"params": [
+				_lpf("phrases", "快捷短语（用 | 分隔，1–5 条）", "str", "好球！|稳住别急|我的我的|漂亮的拦网|GG", "每条最多 5 个字符；不够 5 条时多余的原始按钮会隐藏", null, null),
+				_lpf("msg_color", "发送消息颜色", "color", "#ffd166", "十六进制 #RRGGBB", null, null),
+			],
+		},
+		{
+			"id": "local_bg_aurora", "name": "霓虹渐变背景（可选图片）", "category": "背景/外观",
+			"mod_id": "MyAuroraBg", "display_name": "我的霓虹背景", "use_script": true, "file": "local_bg_aurora.gd.txt",
+			"asset_slot": "background_image", "asset_exts": ["png", "jpg", "jpeg", "webp"],
+			"asset_filter": "*.png, *.jpg, *.jpeg, *.webp ; 图片文件（PNG/JPG/WEBP）",
+			"asset_label": "背景图片（可选 PNG/JPG/WEBP；随 mod 打包；不选则用程序化霓虹渐变）",
+			"desc": "在球场后方绘制动态霓虹渐变、星点和透视网格的本地背景；也可以在「本地素材」里附一张自己的图片替换它（自动压暗保证可读）。",
+			"usage": "安装后重启游戏生效。未附加图片时显示按参数生成的动态霓虹背景；附加 PNG/JPG/WEBP 后改为显示你的图片并叠加压暗层。背景层位于所有游戏画面后方、不拦截鼠标；停用/卸载后自动移除。只改本机显示，不影响联机同步或其他玩家。",
+			"params": [
+				_lpf("top_color", "渐变顶部色", "color", "#071326", "#RRGGBB", null, null),
+				_lpf("bottom_color", "渐变底部色", "color", "#1a0b2e", "#RRGGBB", null, null),
+				_lpf("accent_color", "氛围光色 A", "color", "#27d7ff", "#RRGGBB", null, null),
+				_lpf("accent_color_2", "氛围光色 B", "color", "#ff4fd8", "#RRGGBB", null, null),
+				_lpf("dim", "压暗程度（0–0.85）", "float", 0.25, "越大越暗、前景越清晰", 0.0, 0.85),
+				_lpf("stars", "星点数量（0–160）", "int", 72, "程序化背景的星点数量", 0, 160),
+				_lpf("animate", "动态呼吸/闪烁", "bool", true, "关闭后为静态背景，更省性能", null, null),
+				_lpf("grid", "显示透视网格", "bool", true, "程序化背景的赛博网格；图片模式不绘制", null, null),
+			],
+		},
+		{
+			"id": "local_hud_motto", "name": "屏幕标语 / 水印卡片", "category": "界面/文字",
+			"mod_id": "MyHudMotto", "display_name": "我的标语卡片", "use_script": true, "file": "local_hud_motto.gd.txt",
+			"desc": "在画面角落显示一张自定义标题/副标题的 HUD 卡片（不拦截鼠标）；可选快捷键开关，适合做直播标语、战队口号、个人水印或提示条。",
+			"usage": "安装后重启游戏生效。进入游戏后屏幕指定角落会出现彩色标题卡；若配置了快捷键，可随时按快捷键显示/隐藏（默认 F9）。卡片不拦截鼠标、不随对局暂停消失；停用/卸载后自动移除。",
+			"params": [
+				_lpf("title", "主标题", "str", "模组工坊", "1–32 个字符", null, null),
+				_lpf("subtitle", "副标题（可留空）", "str", "BetterModMaker · 本地扩展", "0–80 个字符", null, null),
+				_lpf("title_color", "主标题颜色", "color", "#ffffff", "#RRGGBB", null, null),
+				_lpf("subtitle_color", "副标题颜色", "color", "#8be9ff", "#RRGGBB", null, null),
+				_lpf("accent_color", "左侧强调线颜色", "color", "#32e6ff", "#RRGGBB", null, null),
+				_lpf("bg_color", "卡片底色", "color", "#0b1324", "#RRGGBB", null, null),
+				_lpf("opacity", "卡片不透明度（0.1–1）", "float", 0.82, "越大越不透明", 0.1, 1.0),
+				_lpf("font_size", "主标题字号", "int", 32, "14–72", 14, 72),
+				_lpf("subtitle_size", "副标题字号", "int", 16, "10–48", 10, 48),
+				_lpf("anchor", "屏幕位置", "choice", "top_left", "卡片停靠位置", null, null, [
+					{"value": "top_left", "text": "左上"}, {"value": "top_right", "text": "右上"},
+					{"value": "bottom_left", "text": "左下"}, {"value": "bottom_right", "text": "右下"},
+					{"value": "top_center", "text": "上方居中"},
+				]),
+				_lpf("margin", "距屏幕边缘（像素）", "int", 24, "8–200", 8, 200),
+				_lpf("width", "卡片宽度（像素）", "int", 380, "220–900", 220, 900),
+				_lpf("toggle_key", "显示/隐藏快捷键（可留空）", "str", "F9", "如 F9、Ctrl+F9；留空=始终显示", null, null),
+			],
+		},
+		{
+			"id": "local_bgm_loop", "name": "本地背景音乐 / 8-bit 合成旋律", "category": "音效/音乐",
+			"mod_id": "MyBgmLoop", "display_name": "我的本地音乐", "use_script": true, "file": "local_bgm_loop.gd.txt",
+			"asset_slot": "bgm_audio", "asset_exts": ["ogg", "mp3", "wav"],
+			"asset_filter": "*.ogg, *.mp3, *.wav ; 音频文件（OGG/MP3/WAV）",
+			"asset_label": "音乐文件（可选 OGG/MP3/WAV，随 mod 打包并循环播放；不选则用参数实时合成 8-bit 旋律）",
+			"desc": "播放你自己的本地音乐文件（OGG/MP3/WAV）或按音符参数实时合成的 8-bit 循环旋律，作为游戏 BGM；默认临时暂停原生 BGM，可设快捷键暂停/继续。",
+			"usage": "安装后重启游戏生效。在「本地素材」附加 OGG/MP3/WAV 后优先播放你的文件（循环）；未附加时按 BPM、波形和音符实时合成循环旋律。音乐走游戏 BGM 总线（受音乐音量影响），默认暂停原生 BGM；若配置了快捷键可按快捷键暂停/继续（默认 F8）。停用/卸载后停止播放并恢复原生 BGM。音频文件建议 < 24MB。",
+			"params": [
+				_lpf("track_name", "曲目名称（仅显示/说明）", "str", "星港夜航", "0–40 个字符", null, null),
+				_lpf("volume_db", "音量（dB，-40–6）", "float", -6.0, "0 为原始音量，-6 约一半响度", -40.0, 6.0),
+				_lpf("mute_native", "播放时暂停游戏原生 BGM", "bool", true, "停用/卸载后自动恢复", null, null),
+				_lpf("loop", "循环播放", "bool", true, "关闭后只播放一遍", null, null),
+				_lpf("tempo_bpm", "合成旋律速度 BPM", "int", 96, "40–220；仅未附音频时使用", 40, 220),
+				_lpf("wave", "合成主旋律波形", "choice", "triangle", "仅未附音频时使用", null, null, [
+					{"value": "triangle", "text": "三角波（柔和）"}, {"value": "sine", "text": "正弦波（圆润）"},
+					{"value": "square", "text": "方波（8-bit 清脆）"}, {"value": "saw", "text": "锯齿波（电子）"},
+				]),
+				_lpf("notes", "主旋律音符（空格分隔，| 可作小节线）", "str", "E4 G4 B4 A4 G4 E4 D4 E4 E4 G4 B4 A4 G4 E4 D4 -", "1–64 个音符，每个占 1 拍；- 为休止；如 C4 D#4 Eb4", null, null),
+				_lpf("bass_notes", "低音音符（可留空）", "str", "E2 - E2 - A2 - A2 - E2 - E2 - D2 - D2 -", "0–64 个音符；建议比主旋律低两个八度", null, null),
+				_lpf("toggle_key", "暂停/继续快捷键（可留空）", "str", "F8", "如 F8、Ctrl+F8；留空=不设快捷键", null, null),
+			],
+		},
+		{
+			"id": "local_target_score", "name": "离线目标分规则（闯关）", "category": "规则/计分",
+			"mod_id": "MyTargetRule", "display_name": "我的目标分规则", "use_script": true, "file": "local_target_score.gd.txt",
+			"desc": "只在本机离线对局生效的轻量规则：把当前地图的胜利目标分改成你想要的分数（仍需净胜 2 分）；例如 15 分快局。进入联机/回放/非闯关模式时自动跳过并恢复原值。",
+			"usage": "安装后重启游戏生效。仅在离线、非房间、非回放且（默认）闯关模式 Stage 下，把当前地图的 `singal_target_score` 改为目标分；`Team.score` 的获胜判定读取它，所以达到目标分且净胜 2 分即赢下该局。进入联机/房间/回放/练习（若 stage_only=true）会自动恢复原目标分。仅为本地单机规则，不能用于联机房间（联机会跳过，不参与服务器规则）。",
+			"params": [
+				_lpf("target_score", "目标分（3–99）", "int", 15, "仍需净胜 2 分；游戏默认 25", 3, 99),
+				_lpf("stage_only", "只改闯关模式（Stage）", "bool", true, "关闭后离线训练 Train 也生效；联机/回放永远跳过", null, null),
+			],
+		},
+		{
+			"id": "local_custom_script", "name": "通用本地脚本（AI 从零实现 / 进阶）", "category": "进阶/通用脚本",
+			"mod_id": "MyLocalTool", "display_name": "我的本地工具", "use_script": true, "file": "local_custom_starter.gd.txt",
+			"desc": "没有固定形态的本地扩展：用 GDScript 编写任意单机、无需服务器的本地功能（HUD、记分/计时、视觉/音频反馈、练习辅助等）。内置可运行起步模板；推荐让 AI 按你的描述生成完整脚本，再预览后应用。",
+			"usage": "安装后重启游戏生效；起步脚本会在屏幕左上方显示一张本地扩展已启用卡片。你可以自己编辑脚本，或让 AI 助手生成/修改完整 GDScript。文件布局：mod 根目录 `config.json` 通过 `aux_script` 加载 `<mod_id>.gd`；实例作为 `GameCanvs` 的子节点，ModLoader 会依次调用 `apply(mod_root)`、停用时调用 `reset()`。进阶脚本仅做编译与静态关键词检查，不是沙箱，请先预览并在隔离环境测试。",
+			"params": [],
+		},
+	]
+
+
+func _local_template_def(tid: String) -> Dictionary:
+	for d in _local_template_defs():
+		if str(d.get("id", "")) == tid:
+			return d
+	return {}
+
+
+func _local_default_params(def: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for f in def.get("params", []):
+		if f is Dictionary:
+			out[str(f.get("key", ""))] = f.get("default")
+	return out
+
+
+func _local_option_values(field: Dictionary) -> Array:
+	var vals: Array = []
+	for o in field.get("options", []):
+		if o is Dictionary:
+			vals.append(str(o.get("value", "")))
+		else:
+			vals.append(str(o))
+	return vals
+
+
+func _local_coerce_value(f: Dictionary, raw):
+	var kind := str(f.get("kind", "str"))
+	match kind:
+		"int":
+			if typeof(raw) == TYPE_INT:
+				return int(raw)
+			if typeof(raw) == TYPE_FLOAT:
+				return int(raw) if is_equal_approx(float(raw), round(float(raw))) else raw
+			if raw is String and raw.strip_edges().is_valid_int():
+				return int(raw.strip_edges())
+			return raw
+		"float":
+			if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
+				return float(raw)
+			if raw is String and raw.strip_edges().is_valid_float():
+				return float(raw.strip_edges())
+			return raw
+		"bool":
+			if raw is bool:
+				return raw
+			if raw is String:
+				var l: String = str(raw).strip_edges().to_lower()
+				if l in ["true", "1", "yes", "on"]:
+					return true
+				if l in ["false", "0", "no", "off"]:
+					return false
+			return raw
+		_:
+			return raw
+
+
+func _gd_escape(s: String) -> String:
+	return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n").replace("\t", "\\t")
+
+
+func _local_asset_rel(p: Dictionary, slot: String) -> String:
+	if slot.is_empty():
+		return ""
+	var assets = p.get("assets", {})
+	if assets is Dictionary:
+		return str(assets.get(slot, ""))
+	return ""
+
+
+func _local_asset_rel_safe(rel: String) -> bool:
+	if rel.is_empty() or not rel.begins_with("assets/") or rel.contains("..") or rel.contains("\\"):
+		return false
+	var rest := rel.substr(7)
+	return not rest.is_empty() and not rest.contains("/") and rel.get_file() == rest
+
+
+func _local_starter_script(p: Dictionary) -> String:
+	var s := ""
+	if not _self_root.is_empty():
+		var path := _self_root.path_join("templates").path_join("local_custom_starter.gd.txt")
+		if FileAccess.file_exists(path):
+			s = FileAccess.get_file_as_string(path)
+	if s.strip_edges().is_empty():
+		s = "extends Node\nconst MOD_ID := \"__MOD_ID__\"\nconst DISPLAY_NAME := \"__DISPLAY_NAME__\"\nfunc apply(_mod_root: String) -> void:\n    pass\nfunc reset() -> void:\n    pass\n"
+	s = s.replace("__MOD_ID__", _gd_escape(str(p.get("mod_id", "MyLocalTool"))))
+	s = s.replace("__DISPLAY_NAME__", _gd_escape(str(p.get("display_name", "我的本地工具"))))
+	return s
+
+
+func _local_render_template(def: Dictionary, p: Dictionary) -> String:
+	var fname := str(def.get("file", ""))
+	if fname.is_empty() or _self_root.is_empty():
+		return ""
+	var path := _self_root.path_join("templates").path_join(fname)
+	if not FileAccess.file_exists(path):
+		return ""
+	var s := FileAccess.get_file_as_string(path)
+	if s.strip_edges().is_empty():
+		return ""
+	var tid := str(def.get("id", ""))
+	var id := str(p.get("mod_id", "MyLocalMod"))
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var reps := {
+		"__MOD_ID__": _gd_escape(id),
+		"__DISPLAY_NAME__": _gd_escape(str(p.get("display_name", id))),
+	}
+	match tid:
+		"local_quick_replies":
+			reps["__PHRASES__"] = _gd_escape(str(prm.get("phrases", "")))
+			reps["__MSG_COLOR__"] = _gd_escape(str(prm.get("msg_color", "#ffffff")))
+		"local_bg_aurora":
+			reps["__TOP_COLOR__"] = str(prm.get("top_color", "#071326"))
+			reps["__BOTTOM_COLOR__"] = str(prm.get("bottom_color", "#1a0b2e"))
+			reps["__ACCENT_COLOR__"] = str(prm.get("accent_color", "#27d7ff"))
+			reps["__ACCENT_COLOR_2__"] = str(prm.get("accent_color_2", "#ff4fd8"))
+			reps["__ASSET_REL__"] = _gd_escape(_local_asset_rel(p, "background_image"))
+			reps["__DIM__"] = str(float(prm.get("dim", 0.25)))
+			reps["__STARS__"] = str(int(prm.get("stars", 72)))
+			reps["__ANIMATE__"] = str(bool(prm.get("animate", true)))
+			reps["__GRID__"] = str(bool(prm.get("grid", true)))
+		"local_hud_motto":
+			reps["__TITLE__"] = _gd_escape(str(prm.get("title", "")))
+			reps["__SUBTITLE__"] = _gd_escape(str(prm.get("subtitle", "")))
+			reps["__TITLE_COLOR__"] = str(prm.get("title_color", "#ffffff"))
+			reps["__SUBTITLE_COLOR__"] = str(prm.get("subtitle_color", "#8be9ff"))
+			reps["__ACCENT_COLOR__"] = str(prm.get("accent_color", "#32e6ff"))
+			reps["__BG_COLOR__"] = str(prm.get("bg_color", "#0b1324"))
+			reps["__OPACITY__"] = str(float(prm.get("opacity", 0.82)))
+			reps["__FONT_SIZE__"] = str(int(prm.get("font_size", 32)))
+			reps["__SUBTITLE_SIZE__"] = str(int(prm.get("subtitle_size", 16)))
+			reps["__ANCHOR__"] = _gd_escape(str(prm.get("anchor", "top_left")))
+			reps["__MARGIN__"] = str(int(prm.get("margin", 24)))
+			reps["__WIDTH__"] = str(int(prm.get("width", 380)))
+			reps["__TOGGLE_KEY__"] = _gd_escape(str(prm.get("toggle_key", "")).strip_edges())
+			reps["__TOGGLE_ACTION__"] = _gd_escape(id + "_toggle")
+		"local_bgm_loop":
+			reps["__TRACK_NAME__"] = _gd_escape(str(prm.get("track_name", "星港夜航")))
+			reps["__ASSET_REL__"] = _gd_escape(_local_asset_rel(p, "bgm_audio"))
+			reps["__VOLUME_DB__"] = str(float(prm.get("volume_db", -6.0)))
+			reps["__MUTE_NATIVE__"] = str(bool(prm.get("mute_native", true)))
+			reps["__LOOP__"] = str(bool(prm.get("loop", true)))
+			reps["__TEMPO_BPM__"] = str(int(prm.get("tempo_bpm", 96)))
+			reps["__WAVE__"] = _gd_escape(str(prm.get("wave", "triangle")))
+			reps["__NOTES__"] = _gd_escape(str(prm.get("notes", "")))
+			reps["__BASS_NOTES__"] = _gd_escape(str(prm.get("bass_notes", "")))
+			reps["__TOGGLE_KEY__"] = _gd_escape(str(prm.get("toggle_key", "")).strip_edges())
+			reps["__TOGGLE_ACTION__"] = _gd_escape(id + "_toggle")
+		"local_target_score":
+			reps["__TARGET_SCORE__"] = str(int(prm.get("target_score", 15)))
+			reps["__STAGE_ONLY__"] = str(bool(prm.get("stage_only", true)))
+	for k in reps.keys():
+		s = s.replace(str(k), str(reps[k]))
+	return s
+
+
+func _normalize_local_project(p: Dictionary) -> void:
+	p["type"] = "local"
+	var tid := str(p.get("template", "")).strip_edges()
+	if tid.is_empty():
+		tid = "local_hud_motto"
+	p["template"] = tid
+	var def := _local_template_def(tid)
+	var cur: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var norm: Dictionary = {}
+	if not def.is_empty():
+		for f in def.get("params", []):
+			if not (f is Dictionary):
+				continue
+			var k := str(f.get("key", ""))
+			norm[k] = _local_coerce_value(f, cur[k]) if cur.has(k) else f.get("default")
+	p["params"] = norm
+	var assets: Dictionary = {}
+	var raw_a = p.get("assets", {})
+	if raw_a is Dictionary:
+		for k in raw_a.keys():
+			var rel := str(raw_a[k])
+			if not rel.is_empty():
+				assets[str(k)] = rel
+	p["assets"] = assets
+	p["advanced"] = bool(p.get("advanced", false))
+	if not def.is_empty():
+		if tid == "local_custom_script":
+			if bool(p["advanced"]) and str(p.get("script", "")).strip_edges().is_empty():
+				p["script"] = _local_starter_script(p)
+			elif not bool(p["advanced"]):
+				p["script"] = _local_starter_script(p)
+		else:
+			if not bool(p["advanced"]):
+				p["script"] = _local_render_template(def, p)
+			else:
+				p["script"] = str(p.get("script", ""))
+	else:
+		p["script"] = str(p.get("script", ""))
+
+
+func _generate_local_script(p: Dictionary) -> String:
+	var def := _local_template_def(str(p.get("template", "")))
+	if def.is_empty():
+		return ""
+	var tid := str(def.get("id", ""))
+	if bool(p.get("advanced", false)):
+		var adv := str(p.get("script", ""))
+		if tid == "local_custom_script" and adv.strip_edges().is_empty():
+			return _local_starter_script(p)
+		return adv
+	if tid == "local_custom_script":
+		return _local_starter_script(p)
+	if not bool(def.get("use_script", true)):
+		return ""
+	return _local_render_template(def, p)
+
+
+func _compile_gd_script(script: String, prefix: String) -> String:
+	var src := script.strip_edges()
+	if src.is_empty():
+		return "脚本为空"
+	if not src.begins_with(prefix):
+		return "脚本必须以 %s 开头" % prefix
+	var gd := GDScript.new()
+	gd.source_code = script
+	var err := gd.reload()
+	if err != OK:
+		return "GDScript 编译失败：语法/类型错误，或引用了不存在的函数/变量/属性（请对照下方 API 速查修正后重试）"
+	if not gd.can_instantiate():
+		return "GDScript 无法实例化：请检查继承与方法签名"
+	return ""
+
+
+func _compile_local_script(script: String) -> String:
+	return _compile_gd_script(script, "extends Node")
+
+
+func _ai_scan_local_script(script: String) -> Dictionary:
+	var errors: Array = []
+	var warns: Array = []
+	for pat in LOCAL_AI_HARD:
+		if script.find(pat) != -1:
+			var msg := "AI 本地脚本含禁止内容：%s（本地扩展不允许读写文件/网络/系统/敏感配置/反射；需要素材请用内置背景/音乐模板的本地素材槽）" % pat
+			if not errors.has(msg):
+				errors.append(msg)
+	for pat2 in DANGEROUS_HARD:
+		if script.find(pat2) != -1:
+			var msg2 := "AI 本地脚本含禁止内容：%s" % pat2
+			if not errors.has(msg2):
+				errors.append(msg2)
+	if script.find("get_tree") != -1 or script.find("get_parent") != -1:
+		warns.append("脚本使用了场景树访问（get_tree/get_parent/add_child）；静态扫描不是沙箱，请预览后再应用")
+	return {"errors": errors, "warnings": warns}
+
+
+func _local_bgm_tokens_valid(text: String, allow_empty: bool) -> String:
+	var tokens: Array = []
+	var cleaned := text.replace("\n", " ").replace("\t", " ").replace("\r", " ")
+	for raw in cleaned.split(" ", false):
+		var t := str(raw).strip_edges()
+		if t.is_empty() or t == "|":
+			continue
+		tokens.append(t)
+	if tokens.is_empty():
+		return "" if allow_empty else "音符不能为空"
+	if tokens.size() > 64:
+		return "音符数量最多 64 个（当前 %d）" % tokens.size()
+	var re := RegEx.new()
+	re.compile("^([A-Ga-g])([#b]?)([0-8])$")
+	for tok in tokens:
+		var ts := str(tok)
+		if ts == "-" or ts == ".":
+			continue
+		if re.search(ts) == null:
+			return "无法识别的音符：%s（请用 C4/D#4/Eb4/-，空格分隔）" % ts
+	return ""
+
+
+func _local_validate_key(key: String, label: String, errs: Array) -> void:
+	if key.strip_edges().is_empty():
+		return
+	var re := RegEx.new()
+	re.compile("^[A-Za-z0-9_+]+$")
+	if re.search(key.strip_edges()) == null:
+		errs.append("%s 格式不合法：%s（例：F9、Ctrl+F9）" % [label, key])
+		return
+	var parts := key.strip_edges().split("+")
+	var last := str(parts[parts.size() - 1]).strip_edges()
+	if OS.find_keycode_from_string(last) == KEY_NONE:
+		errs.append("%s 的键名无法识别：%s" % [label, last])
+
+
+func _local_validate_project(p: Dictionary, errs: Array) -> void:
+	var tid := str(p.get("template", ""))
+	var def := _local_template_def(tid)
+	if def.is_empty():
+		errs.append("未知的本地扩展模板：%s" % tid)
+		return
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	for f in def.get("params", []):
+		if not (f is Dictionary):
+			continue
+		var key := str(f.get("key", ""))
+		var label := str(f.get("label", key))
+		var kind := str(f.get("kind", "str"))
+		if not prm.has(key):
+			errs.append("模板参数缺失：%s" % label)
+			continue
+		var v = prm[key]
+		if kind == "int":
+			if typeof(v) != TYPE_INT:
+				errs.append("%s 必须是整数（当前：%s）" % [label, str(v)])
+			else:
+				if f.get("min") != null and int(v) < int(f.get("min")):
+					errs.append("%s = %s 小于下限 %s" % [label, str(v), str(f.get("min"))])
+				if f.get("max") != null and int(v) > int(f.get("max")):
+					errs.append("%s = %s 超过上限 %s" % [label, str(v), str(f.get("max"))])
+		elif kind == "float":
+			if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
+				errs.append("%s 必须是数字（当前：%s）" % [label, str(v)])
+			else:
+				var fv := float(v)
+				if f.get("min") != null and fv < float(f.get("min")) - 0.0001:
+					errs.append("%s = %s 小于下限 %s" % [label, str(v), str(f.get("min"))])
+				if f.get("max") != null and fv > float(f.get("max")) + 0.0001:
+					errs.append("%s = %s 超过上限 %s" % [label, str(v), str(f.get("max"))])
+		elif kind == "bool":
+			if not (v is bool):
+				errs.append("%s 必须是 true 或 false（当前：%s）" % [label, str(v)])
+		elif kind == "color":
+			if not (v is String) or not _is_hex_color(v):
+				errs.append("%s 不是 #RRGGBB 颜色：%s" % [label, str(v)])
+		elif kind == "choice":
+			var opts := _local_option_values(f)
+			if not (v is String) or not opts.has(str(v)):
+				errs.append("%s 取值不合法：%s（可选：%s）" % [label, str(v), ", ".join(PackedStringArray(opts))])
+		else:
+			if not (v is String):
+				errs.append("%s 必须是文本（当前：%s）" % [label, str(v)])
+			else:
+				var sv := str(v)
+				if tid == "local_quick_replies" and key == "phrases":
+					var items: Array = []
+					for raw in sv.split("|", false):
+						var it := str(raw).strip_edges()
+						if not it.is_empty():
+							items.append(it)
+					if items.is_empty() or items.size() > 5:
+						errs.append("快捷短语需要 1–5 条（用 | 分隔，当前 %d 条）" % items.size())
+					for it2 in items:
+						if str(it2).length() > 5:
+							errs.append("快捷短语「%s」超过 5 个字符（游戏原快捷消息上限 5）" % str(it2))
+				elif tid == "local_hud_motto" and key == "title":
+					if sv.strip_edges().is_empty() or sv.length() > 32:
+						errs.append("主标题需要 1–32 个字符（当前 %d）" % sv.length())
+				elif tid == "local_hud_motto" and key == "subtitle":
+					if sv.length() > 80:
+						errs.append("副标题最多 80 个字符（当前 %d）" % sv.length())
+				elif tid == "local_hud_motto" and key == "toggle_key":
+					_local_validate_key(sv, label, errs)
+				elif tid == "local_bgm_loop" and key == "toggle_key":
+					_local_validate_key(sv, label, errs)
+				elif tid == "local_bgm_loop" and key == "track_name":
+					if sv.length() > 40:
+						errs.append("曲目名称最多 40 个字符")
+				elif tid == "local_bgm_loop" and key == "notes":
+					var ne := _local_bgm_tokens_valid(sv, false)
+					if not ne.is_empty():
+						errs.append("主旋律音符：%s" % ne)
+				elif tid == "local_bgm_loop" and key == "bass_notes":
+					var be := _local_bgm_tokens_valid(sv, true)
+					if not be.is_empty():
+						errs.append("低音音符：%s" % be)
+	# 素材槽
+	var assets: Dictionary = p.get("assets", {}) if p.get("assets", {}) is Dictionary else {}
+	var slot := str(def.get("asset_slot", ""))
+	for k in assets.keys():
+		if slot.is_empty() or str(k) != slot:
+			errs.append("当前模板没有素材槽：%s（切换模板会清空旧素材）" % str(k))
+	if not slot.is_empty() and assets.has(slot):
+		var rel := str(assets.get(slot, ""))
+		var exts: Array = def.get("asset_exts", [])
+		if not _local_asset_rel_safe(rel):
+			errs.append("素材路径不合法：%s" % rel)
+		else:
+			var ext := rel.get_extension().to_lower()
+			if not exts.has(ext):
+				errs.append("素材格式不支持：.%s（%s 只允许 %s）" % [ext, str(def.get("name", "")), ", ".join(PackedStringArray(exts))])
+			var fp := PROJECTS.path_join(_project_dir).path_join(rel)
+			if not FileAccess.file_exists(fp):
+				errs.append("素材文件不存在：%s（请重新选择文件）" % rel)
+			else:
+				var fa := FileAccess.open(fp, FileAccess.READ)
+				if fa == null:
+					errs.append("素材文件无法读取：%s" % rel)
+				else:
+					var fsize := fa.get_length()
+					fa.close()
+					if fsize <= 0:
+						errs.append("素材文件是空的：%s" % rel)
+					elif fsize > LOCAL_ASSET_MAX_BYTES:
+						errs.append("素材文件过大：%.1f MB（上限 %d MB，建议压缩后再打包）" % [float(fsize) / 1048576.0, LOCAL_ASSET_MAX_BYTES / 1048576])
+	# 脚本与配置
+	var script := _generate_local_script(p)
+	var needs_script := bool(def.get("use_script", true)) or bool(p.get("advanced", false))
+	if bool(p.get("advanced", false)) and script.strip_edges().is_empty():
+		errs.append("高级脚本是空的")
+	elif needs_script and script.strip_edges().is_empty():
+		errs.append("生成脚本失败：找不到模板文件 templates/%s 或模板为空" % str(def.get("file", "")))
+	if not script.strip_edges().is_empty():
+		var comp := _compile_local_script(script)
+		if not comp.is_empty():
+			errs.append(comp)
+		var scan_res := _scan_text(script, "%s.gd" % str(p.get("mod_id", "LocalMod")))
+		errs.append_array(scan_res.get("errors", []))
+	var files := _build_local_files(p)
+	if files.is_empty():
+		errs.append("生成文件失败：请检查封面/ID/模板（本地扩展需要 cover.png）")
+
+
+func _local_chat_config(p: Dictionary) -> Dictionary:
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var out: Dictionary = {
+		"max_lines": int(prm.get("max_lines", 120)),
+		"max_length": int(prm.get("max_length", 200)),
+		"font_size": int(prm.get("font_size", 18)),
+		"width": int(prm.get("width", 520)),
+		"height": int(prm.get("height", 340)),
+	}
+	if int(prm.get("x", -1)) >= 0:
+		out["x"] = int(prm.get("x", -1))
+	if int(prm.get("y", -1)) >= 0:
+		out["y"] = int(prm.get("y", -1))
+	return out
+
+
+func _local_keybinds_for(p: Dictionary) -> Array:
+	var out: Array = []
+	var tid := str(p.get("template", ""))
+	if tid in ["local_hud_motto", "local_bgm_loop"]:
+		var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+		var key := str(prm.get("toggle_key", "")).strip_edges()
+		if not key.is_empty():
+			out.append({"action": str(p.get("mod_id", "LocalMod")) + "_toggle", "keys": [key]})
+	return out
+
+
+func _build_local_files(p: Dictionary) -> Dictionary:
+	var id := str(p.get("mod_id", "")).strip_edges()
+	if id.is_empty():
+		return {}
+	var def := _local_template_def(str(p.get("template", "")))
+	var pdir := PROJECTS.path_join(_project_dir)
+	var cover_path := pdir.path_join("cover.png")
+	if not FileAccess.file_exists(cover_path):
+		return {}
+	var script := _generate_local_script(p)
+	var cfg: Dictionary = {
+		"mod_name": id,
+		"display_name": str(p.get("display_name", id)),
+		"version": str(p.get("version", "1.0.0")),
+		"author": str(p.get("author", "CPY")),
+		"description": str(p.get("description", "")),
+	}
+	if not script.strip_edges().is_empty():
+		cfg["aux_script"] = id + ".gd"
+	if str(def.get("id", "")) == "local_chat_panel":
+		cfg["chat"] = _local_chat_config(p)
+	var kbs := _local_keybinds_for(p)
+	if not kbs.is_empty():
+		cfg["keybinds"] = kbs
+	var out: Dictionary = {}
+	out["config.json"] = JSON.stringify(cfg, "\t").to_utf8_buffer()
+	out["cover.png"] = FileAccess.get_file_as_bytes(cover_path)
+	out["README.md"] = _build_readme(p).to_utf8_buffer()
+	out["CHANGELOG.md"] = _build_changelog(p).to_utf8_buffer()
+	if not script.strip_edges().is_empty():
+		out[id + ".gd"] = script.to_utf8_buffer()
+	var assets: Dictionary = p.get("assets", {}) if p.get("assets", {}) is Dictionary else {}
+	for k in assets.keys():
+		var rel := str(assets[k])
+		if not _local_asset_rel_safe(rel):
+			continue
+		var ap := pdir.path_join(rel)
+		if not FileAccess.file_exists(ap):
+			continue
+		var bytes := FileAccess.get_file_as_bytes(ap)
+		if not bytes.is_empty():
+			out[rel] = bytes
+	return out
+
+
+func _local_readme(p: Dictionary) -> String:
+	var def := _local_template_def(str(p.get("template", "")))
+	var id := str(p.get("mod_id", ""))
+	var t := "# %s\n\n" % str(p.get("display_name", id))
+	t += str(p.get("description", "")) + "\n\n"
+	t += "作者：%s  \n版本：%s  \n类型：本地扩展 · %s（模板 `%s`）  \n\n" % [str(p.get("author", "CPY")), str(p.get("version", "1.0.0")), str(def.get("category", "本地扩展")), str(def.get("name", p.get("template", "")))]
+	t += "本 mod 由 **BetterModMaker（模组工坊）v5.0** 通用本地工坊生成；纯本机、单机、无需服务器。\n\n"
+	t += "## 怎么用\n\n" + str(def.get("usage", "安装后重启游戏生效。")) + "\n\n"
+	t += "## 文件布局\n\n"
+	t += "- `config.json`：Mod 清单；`display_name`/`description` 供市场展示。\n"
+	if str(def.get("id", "")) == "local_chat_panel":
+		t += "- `config.json` 里的 `chat` 字段由游戏官方 ModLoader 读取并应用到聊天面板。\n"
+	else:
+		t += "- `%s.gd`：辅助脚本，`config.json` 的 `aux_script` 指向它；`extends Node`，由 ModLoader 安装到 `GameCanvs` 并提供 `apply(mod_root)` / `reset()` / `uninstall(mod_root)` 生命周期。\n" % id
+		if not str(def.get("asset_slot", "")).is_empty():
+			t += "- `assets/`：可选的本地素材（随 mod 打包；未提供时使用内置程序化效果）。\n"
+	t += "- `README.md` / `CHANGELOG.md` / `cover.png`：说明、变更记录、市场封面。\n\n"
+	t += "## 边界\n\n"
+	t += "- 只在本地生效：不提供联机同步、房间服务器逻辑、反作弊或服务器端规则；联机时请停用可能影响玩法的本地扩展。\n"
+	t += "- 兼容性以当前游戏版本实测为准；AI 生成的进阶脚本不是沙箱，应用/上架前请预览代码并在隔离环境测试。\n"
+	return t
+
+
+
+func _new_local_project(tid: String) -> void:
+	var def := _local_template_def(tid)
+	if def.is_empty():
+		def = _local_template_def("local_hud_motto")
+	var pid := str(def.get("mod_id", "MyLocalTool"))
+	if DirAccess.dir_exists_absolute(PROJECTS.path_join(pid)):
+		var n := 2
+		while DirAccess.dir_exists_absolute(PROJECTS.path_join(pid + str(n))):
+			n += 1
+		pid = pid + str(n)
+	var p: Dictionary = {
+		"type": "local", "mod_id": pid, "display_name": str(def.get("display_name", pid)),
+		"author": "CPY", "version": "1.0.0", "description": str(def.get("desc", "用 BetterModMaker 做的本地扩展")),
+		"template": str(def.get("id", "")), "params": _local_default_params(def), "assets": {},
+		"advanced": str(def.get("id", "")) == "local_custom_script", "script": "",
+		"cover": "", "readme": "", "uploaded_repo": "", "installed": false, "exported": false,
+	}
+	_project = p
+	_project_dir = pid
+	DirAccess.make_dir_recursive_absolute(PROJECTS.path_join(pid))
+	_normalize_local_project(_project)
+	_save_project()
+	_show_editor()
+
+
+func _local_asset_display(slot: String) -> String:
+	var rel := _local_asset_rel(_project, slot)
+	if rel.is_empty():
+		return "当前：未附加（使用内置程序化效果）"
+	var fp := PROJECTS.path_join(_project_dir).path_join(rel)
+	if not FileAccess.file_exists(fp):
+		return "当前：%s（文件缺失，请重新选择或移除）" % rel
+	var fa := FileAccess.open(fp, FileAccess.READ)
+	var sz := fa.get_length() if fa != null else 0
+	if fa != null:
+		fa.close()
+	return "当前：已附加 %s（%.2f MB）" % [rel.get_file(), float(sz) / 1048576.0]
+
+
+func _build_local_fields(body: VBoxContainer) -> void:
+	_make_row_label(body, "基础信息（本地扩展 / 通用本地 Mod，单机无需服务器）")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 6)
+	body.add_child(g)
+	for item in [
+		["mod_id", "内部 ID（英文/数字/下划线，文件名）", str(_project.get("mod_id", ""))],
+		["display_name", "显示名", str(_project.get("display_name", ""))],
+		["author", "作者", str(_project.get("author", "CPY"))],
+		["version", "版本（如 1.0.0）", str(_project.get("version", "1.0.0"))],
+		["description", "简介", str(_project.get("description", ""))],
+	]:
+		_editor_field(g, item[0], item[1], item[2])
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 8)
+	body.add_child(rh)
+	rh.add_child(_label("README（市场详情页会显示，支持 Markdown；不写则按模板自动生成）", 16, Color(0.6, 0.9, 1.0)))
+	var rsp := Control.new()
+	rsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rh.add_child(rsp)
+	rh.add_child(_btn("恢复默认模板", _reset_readme_clicked, 120, 32, 13))
+	_readme_edit = TextEdit.new()
+	_readme_edit.custom_minimum_size = Vector2(0, 130)
+	_readme_edit.add_theme_font_size_override("font_size", 14)
+	_readme_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var cur_readme := str(_project.get("readme", ""))
+	_readme_edit.text = cur_readme if not cur_readme.strip_edges().is_empty() else _build_readme(_project)
+	_readme_dirty = false
+	_readme_edit.text_changed.connect(_on_readme_text_changed)
+	body.add_child(_readme_edit)
+	body.add_child(_label("这里写的内容会在导出/上架时作为 README.md 上传；可手动修改。", 12, Color(0.65, 0.75, 0.86), true))
+	_make_row_label(body, "本地扩展类型 / 模板（切换模板会重置参数并清空旧素材）")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	body.add_child(row)
+	_local_tpl_opt = OptionButton.new()
+	_local_tpl_opt.focus_mode = Control.FOCUS_NONE
+	_local_tpl_opt.custom_minimum_size = Vector2(390, 36)
+	_local_tpl_opt.add_theme_font_size_override("font_size", 15)
+	var defs := _local_template_defs()
+	var cur_tid := str(_project.get("template", ""))
+	var cur_idx := 0
+	for i in range(defs.size()):
+		var d: Dictionary = defs[i]
+		_local_tpl_opt.add_item("%s · %s" % [str(d.get("category", "")), str(d.get("name", ""))], i)
+		if str(d.get("id", "")) == cur_tid:
+			cur_idx = i
+	_local_tpl_opt.selected = cur_idx
+	_local_tpl_opt.item_selected.connect(_on_local_template_changed)
+	row.add_child(_local_tpl_opt)
+	row.add_child(_btn("模板说明 / 生成代码", _show_local_template_info.bind(cur_tid), 165, 36, 14))
+	var def := _local_template_def(cur_tid)
+	body.add_child(_label("模板作用：" + str(def.get("desc", "")), 13, Color(0.75, 0.84, 0.95), true))
+	var prm: Dictionary = _project.get("params", {}) if _project.get("params", {}) is Dictionary else {}
+	var params: Array = def.get("params", [])
+	_local_param_edits.clear()
+	if not params.is_empty():
+		_make_row_label(body, "模板参数（点保存/校验/安装/导出时按这里当前值生成；修改后记得保存）")
+		var pg := GridContainer.new()
+		pg.columns = 3
+		pg.add_theme_constant_override("h_separation", 12)
+		pg.add_theme_constant_override("v_separation", 6)
+		body.add_child(pg)
+		for f in params:
+			if not (f is Dictionary):
+				continue
+			var k := str(f.get("key", ""))
+			var kind := str(f.get("kind", "str"))
+			var lab := _label(str(f.get("label", k)), 15, Color(0.86, 0.92, 1.0), true)
+			lab.custom_minimum_size = Vector2(250, 0)
+			lab.tooltip_text = str(f.get("hint", ""))
+			pg.add_child(lab)
+			var ctl: Control
+			var cur_val = prm.get(k, f.get("default"))
+			if kind == "bool":
+				var cb := CheckBox.new()
+				cb.focus_mode = Control.FOCUS_NONE
+				cb.button_pressed = bool(cur_val)
+				cb.text = "开启"
+				cb.tooltip_text = "勾选=开启，取消勾选=关闭"
+				cb.add_theme_font_size_override("font_size", 15)
+				ctl = cb
+			elif kind == "choice":
+				var ob := OptionButton.new()
+				ob.focus_mode = Control.FOCUS_NONE
+				ob.custom_minimum_size = Vector2(240, 34)
+				ob.add_theme_font_size_override("font_size", 15)
+				var opts: Array = f.get("options", [])
+				var sel := 0
+				for oi in range(opts.size()):
+					var od: Dictionary = opts[oi] if opts[oi] is Dictionary else {"value": str(opts[oi]), "text": str(opts[oi])}
+					ob.add_item(str(od.get("text", od.get("value", ""))), oi)
+					if str(od.get("value", "")) == str(cur_val):
+						sel = oi
+				ob.selected = sel
+				ctl = ob
+			else:
+				var le := _line(str(cur_val))
+				le.tooltip_text = str(f.get("hint", ""))
+				le.custom_minimum_size = Vector2(250, 36)
+				ctl = le
+			ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pg.add_child(ctl)
+			var hint := _label(str(f.get("hint", "")), 12, Color(0.62, 0.72, 0.84), true)
+			hint.custom_minimum_size = Vector2(300, 0)
+			pg.add_child(hint)
+			_local_param_edits[k] = {"field": f, "control": ctl, "kind": kind}
+	else:
+		body.add_child(_label("此模板没有固定参数：请直接编辑下方脚本，或在 AI 助手里用中文描述你要的本地工具。", 14, Color(0.82, 0.9, 1.0), true))
+	var slot := str(def.get("asset_slot", ""))
+	if not slot.is_empty():
+		_make_row_label(body, "本地素材（可选；随 mod 一起打包/导出/上架）")
+		var ar := HBoxContainer.new()
+		ar.add_theme_constant_override("separation", 8)
+		body.add_child(ar)
+		_local_asset_label = _label(_local_asset_display(slot), 15, Color(0.85, 0.95, 1.0), true)
+		_local_asset_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ar.add_child(_local_asset_label)
+		ar.add_child(_btn("选择文件…", _choose_local_asset.bind(slot), 130, 36, 14))
+		ar.add_child(_btn("移除素材", _remove_local_asset.bind(slot), 110, 36, 14))
+		body.add_child(_label("素材说明：" + str(def.get("asset_label", "")), 12, Color(0.65, 0.78, 0.9), true))
+	var adv_row := HBoxContainer.new()
+	adv_row.add_theme_constant_override("separation", 10)
+	body.add_child(adv_row)
+	_advanced_check = CheckBox.new()
+	_advanced_check.text = "启用高级脚本（直接编辑 GDScript；勾上后忽略上面的模板参数/生成脚本）"
+	_advanced_check.focus_mode = Control.FOCUS_NONE
+	_advanced_check.button_pressed = bool(_project.get("advanced", false))
+	_advanced_check.add_theme_font_size_override("font_size", 15)
+	_advanced_check.toggled.connect(_on_advanced_toggled)
+	adv_row.add_child(_advanced_check)
+	_script_edit = TextEdit.new()
+	_script_edit.custom_minimum_size = Vector2(0, 240)
+	_script_edit.add_theme_font_size_override("font_size", 13)
+	_script_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var gen_script := _generate_local_script(_project)
+	_script_edit.text = gen_script
+	_script_edit.editable = bool(_project.get("advanced", false))
+	if not bool(_project.get("advanced", false)):
+		_script_edit.placeholder_text = "此模板只生成 config.json 里的官方 chat 配置，不需要 GDScript。勾上「启用高级脚本」可改为自定义脚本。"
+	body.add_child(_script_edit)
+	body.add_child(_label("提示：内置模板由工坊参数化生成并做编译检查；高级脚本/AI 生成脚本仅做编译与静态关键词检查，不是沙箱，请预览并先在隔离环境测试。开启高级脚本时，模板参数/素材槽仍保留在项目里但脚本以本框为准。", 12, Color(0.72, 0.78, 0.88), true))
+
+
+func _local_refresh_adv_state(on: bool) -> void:
+	_project["advanced"] = on
+	if _bmm_type(_project) != "local":
+		return
+	if on:
+		if str(_script_edit.text).strip_edges().is_empty() or str(_project.get("script", "")).strip_edges().is_empty():
+			_script_edit.text = _local_starter_script(_project)
+		_project["script"] = str(_script_edit.text)
+		_script_edit.editable = true
+	else:
+		_script_edit.editable = false
+		_project["script"] = _generate_local_script(_project)
+		_script_edit.text = str(_project.get("script", ""))
+
+
+func _collect_local_fields() -> void:
+	var def := _local_template_def(str(_project.get("template", "")))
+	var prm: Dictionary = {}
+	for k in _local_param_edits.keys():
+		var info: Dictionary = _local_param_edits[k]
+		var f: Dictionary = info.get("field", {})
+		var ctl = info.get("control")
+		if not is_instance_valid(ctl):
+			continue
+		var kind := str(info.get("kind", "str"))
+		var raw
+		if kind == "bool":
+			raw = bool(ctl.button_pressed)
+		elif kind == "choice":
+			var opts: Array = f.get("options", [])
+			var idx: int = ctl.selected
+			if idx >= 0 and idx < opts.size():
+				var od: Dictionary = opts[idx] if opts[idx] is Dictionary else {"value": str(opts[idx])}
+				raw = str(od.get("value", ""))
+			else:
+				raw = str(f.get("default", ""))
+		elif kind == "int":
+			var si := str(ctl.text).strip_edges()
+			raw = int(si) if si.is_valid_int() else si
+		elif kind == "float":
+			var sf := str(ctl.text).strip_edges()
+			raw = float(sf) if sf.is_valid_float() else sf
+		else:
+			raw = str(ctl.text)
+		prm[str(k)] = raw
+	if not def.is_empty():
+		_project["params"] = prm
+	if is_instance_valid(_readme_edit):
+		if _readme_dirty:
+			var rt := str(_readme_edit.text)
+			_project["readme"] = rt if not rt.strip_edges().is_empty() else ""
+		elif str(_project.get("readme", "")).strip_edges().is_empty():
+			_project["readme"] = ""
+	if is_instance_valid(_advanced_check):
+		_project["advanced"] = _advanced_check.button_pressed
+	if is_instance_valid(_script_edit):
+		if bool(_project.get("advanced", false)):
+			_project["script"] = str(_script_edit.text)
+		else:
+			_project["script"] = _generate_local_script(_project)
+
+
+func _on_local_template_changed(idx: int) -> void:
+	_collect_editor()
+	var defs := _local_template_defs()
+	if idx < 0 or idx >= defs.size():
+		return
+	var def: Dictionary = defs[idx]
+	var new_tid := str(def.get("id", ""))
+	if new_tid == str(_project.get("template", "")):
+		return
+	_project["template"] = new_tid
+	_project["params"] = _local_default_params(def)
+	_project["assets"] = {}
+	_project["advanced"] = new_tid == "local_custom_script"
+	_project["script"] = _local_starter_script(_project) if bool(_project["advanced"]) else ""
+	_normalize_local_project(_project)
+	_save_project()
+	_show_editor()
+	_set_status("已切换到模板：%s（参数已重置为该模板默认值）" % str(def.get("name", new_tid)), Color(0.55, 1.0, 0.7))
+
+
+func _choose_local_asset(slot: String) -> void:
+	if _screen == "editor":
+		_collect_editor()
+	var def := _local_template_def(str(_project.get("template", "")))
+	if def.is_empty() or str(def.get("asset_slot", "")) != slot:
+		_set_status("当前模板没有这个素材槽", Color(1.0, 0.6, 0.5))
+		return
+	_local_asset_slot = slot
+	_open_dialog(FileDialog.FILE_MODE_OPEN_FILE, str(def.get("asset_label", "选择本地素材")), str(def.get("asset_filter", "*.* ; 所有文件")), "local_asset")
+
+
+func _on_local_asset_selected(path: String) -> void:
+	if _project.is_empty() or _project_dir.is_empty():
+		return
+	var def := _local_template_def(str(_project.get("template", "")))
+	var slot := _local_asset_slot
+	if slot.is_empty():
+		slot = str(def.get("asset_slot", ""))
+	if def.is_empty() or slot.is_empty() or str(def.get("asset_slot", "")) != slot:
+		_set_status("当前模板没有这个素材槽", Color(1.0, 0.6, 0.5))
+		return
+	var ext := path.get_extension().to_lower()
+	if ext == "jpeg":
+		ext = "jpg"
+	var exts: Array = def.get("asset_exts", [])
+	if not exts.has(ext):
+		_set_status("素材格式不支持：只允许 %s" % ", ".join(PackedStringArray(exts)), Color(1.0, 0.6, 0.5))
+		return
+	var probe_f := FileAccess.open(path, FileAccess.READ)
+	if probe_f == null:
+		_set_status("素材读取失败：" + path, Color(1.0, 0.6, 0.5))
+		return
+	var pre_size := probe_f.get_length()
+	probe_f.close()
+	if pre_size <= 0:
+		_set_status("素材文件为空：" + path, Color(1.0, 0.6, 0.5))
+		return
+	if pre_size > LOCAL_ASSET_MAX_BYTES:
+		_set_status("素材文件过大（%.1f MB），上限 %d MB；请压缩后再附加" % [float(pre_size) / 1048576.0, LOCAL_ASSET_MAX_BYTES / 1048576], Color(1.0, 0.6, 0.5))
+		return
+	var data := FileAccess.get_file_as_bytes(path)
+	if data.is_empty():
+		_set_status("素材读取失败或文件为空：" + path, Color(1.0, 0.6, 0.5))
+		return
+	var pdir := PROJECTS.path_join(_project_dir)
+	var abs_assets := pdir.path_join("assets")
+	DirAccess.make_dir_recursive_absolute(abs_assets)
+	for e in exts:
+		var oldp := pdir.path_join("assets/%s.%s" % [slot, str(e)])
+		if FileAccess.file_exists(oldp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(oldp))
+	var rel := "assets/%s.%s" % [slot, ext]
+	if not _write_bytes(pdir.path_join(rel), data):
+		_set_status("素材写入项目目录失败", Color(1.0, 0.6, 0.5))
+		return
+	var assets: Dictionary = _project.get("assets", {}) if _project.get("assets", {}) is Dictionary else {}
+	assets[slot] = rel
+	_project["assets"] = assets
+	_save_project()
+	_show_editor()
+	_set_status("已附加本地素材：%s（%.2f MB，随 mod 打包/导出/上架）" % [path.get_file(), float(data.size()) / 1048576.0], Color(0.55, 1.0, 0.7))
+
+
+func _remove_local_asset(slot: String) -> void:
+	if _project.is_empty() or _project_dir.is_empty():
+		return
+	if _screen == "editor":
+		_collect_editor()
+	var def := _local_template_def(str(_project.get("template", "")))
+	var pdir := PROJECTS.path_join(_project_dir)
+	var exts: Array = def.get("asset_exts", [])
+	if exts.is_empty():
+		exts = ["png", "jpg", "jpeg", "webp", "ogg", "mp3", "wav"]
+	for e in exts:
+		var oldp := pdir.path_join("assets/%s.%s" % [slot, str(e)])
+		if FileAccess.file_exists(oldp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(oldp))
+	var assets: Dictionary = _project.get("assets", {}) if _project.get("assets", {}) is Dictionary else {}
+	assets.erase(slot)
+	_project["assets"] = assets
+	_save_project()
+	_show_editor()
+	_set_status("已移除本地素材", Color(0.55, 1.0, 0.7))
+
+
+func _show_local_template_info(tid: String) -> void:
+	var def := _local_template_def(tid)
+	if def.is_empty():
+		return
+	_ensure_modal()
+	_modal_kind = "local_template_info"
+	var v := _modal_content()
+	v.add_child(_label("本地扩展模板：" + str(def.get("name", tid)), 21))
+	v.add_child(_label("类型：" + str(def.get("category", "")) + "　｜　" + str(def.get("desc", "")), 13, Color(0.8, 0.9, 1.0), true))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 330)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 4)
+	sc.add_child(inner)
+	var ps: Array = def.get("params", [])
+	if not ps.is_empty():
+		inner.add_child(_label("可调参数（模板默认值）：", 14, Color(1.0, 0.9, 0.6)))
+		for f in ps:
+			if not (f is Dictionary):
+				continue
+			var line := "• %s（%s）：默认 %s" % [str(f.get("label", f.get("key", ""))), str(f.get("kind", "str")), str(f.get("default", ""))]
+			if not str(f.get("hint", "")).is_empty():
+				line += "　— " + str(f.get("hint", ""))
+			inner.add_child(_label(line, 12, Color(0.9, 0.94, 1.0), true))
+	inner.add_child(_label("工坊会为这个模板生成的 GDScript（默认参数预览；实际生成时会代入你的参数）：", 14, Color(1.0, 0.9, 0.6)))
+	var preview: Dictionary = {
+		"type": "local", "mod_id": str(def.get("mod_id", "MyLocalTool")), "display_name": str(def.get("display_name", "本地扩展")),
+		"template": tid, "params": _local_default_params(def), "assets": {},
+		"advanced": tid == "local_custom_script", "script": "",
+	}
+	var code := ""
+	if tid == "local_custom_script":
+		code = _local_starter_script(preview)
+	else:
+		code = _generate_local_script(preview)
+	if code.strip_edges().is_empty():
+		code = "# 此模板只用官方 ModLoader 的 chat 配置（config.json），不生成 GDScript。"
+	var te := TextEdit.new()
+	te.text = code
+	te.editable = false
+	te.custom_minimum_size = Vector2(690, 230)
+	te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te.add_theme_font_size_override("font_size", 12)
+	inner.add_child(te)
+	inner.add_child(_label("文件布局：config.json + cover.png + README.md + CHANGELOG.md" + ("（纯配置模板，无脚本）" if code.begins_with("#") else " + <mod_id>.gd（aux_script）") + "；有素材槽时另含 assets/。", 12, Color(0.72, 0.82, 0.92), true))
+	v.add_child(sc)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	row.add_child(_btn("用此模板新建", _template_pick.bind(tid), 140, 38, 15))
+	row.add_child(_btn("返回模板列表", _show_template_modal, 130, 38, 15))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp)
+	row.add_child(_btn("关闭", _close_modal, 90, 38, 15))
+
+
+func _ai_new_project_menu() -> void:
+	if _ai_busy:
+		return
+	if not is_instance_valid(_layer):
+		_open_main()
+	_ensure_modal()
+	_modal_kind = "ai_new_project"
+	var v := _modal_content()
+	v.add_child(_label("AI 对话做 Mod：先选项目类型", 24))
+	v.add_child(_label("BYOK：用你自己的 API key；AI 只出草稿，校验/编译通过后由你点「应用到编辑器」。球员用积木/进阶 ActionNode；本地扩展可做聊天面板、快捷短语、背景、HUD、音乐、离线目标分，也可从零写本地 GDScript。", 14, Color(0.8, 0.88, 0.98), true))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	row.add_child(_btn("球员 Mod（技能 / 属性 / 特效）", _ai_pick_player_project, 270, 50, 16))
+	row.add_child(_btn("本地扩展（聊天 / 背景 / 界面 / 音乐 / 规则 / 自定义）", _ai_pick_local_project, 400, 50, 16))
+	v.add_child(_label("提示：已有项目请先在首页打开它，再点编辑器右上角「AI 助手」——AI 会按当前项目类型修改。", 13, Color(0.72, 0.8, 0.9), true))
+	var row2 := HBoxContainer.new()
+	v.add_child(row2)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(sp)
+	row2.add_child(_btn("关闭", _close_modal, 90, 38, 15))
+
+
+func _ai_pick_player_project() -> void:
+	_close_modal()
+	_ai_new_project()
+
+
+func _ai_pick_local_project() -> void:
+	_close_modal()
+	_ai_new_project_local()
+
+
+
+func _ai_new_project_local() -> void:
+	if _ai_busy:
+		return
+	if not is_instance_valid(_layer):
+		_open_main()
+	_new_local_project("local_hud_motto")
+	_open_ai_assistant()
+
+
+func _local_short_val(v, max_len: int = 72) -> String:
+	var s := str(v).replace("\n", " / ")
+	if s.length() > max_len:
+		s = s.substr(0, max_len - 1) + "…"
+	return s
+
+
+func _ai_summarize_local_draft(current: Dictionary, draft: Dictionary) -> String:
+	var lines: Array = []
+	var labels := {"display_name": "显示名", "author": "作者", "version": "版本", "description": "简介"}
+	for k in ["display_name", "author", "version", "description"]:
+		if str(current.get(k, "")) != str(draft.get(k, "")):
+			lines.append("%s：%s → %s" % [labels.get(k, k), _local_short_val(current.get(k, "")), _local_short_val(draft.get(k, ""))])
+	var old_tid := str(current.get("template", ""))
+	var new_tid := str(draft.get("template", ""))
+	var old_def := _local_template_def(old_tid)
+	var new_def := _local_template_def(new_tid)
+	if old_tid != new_tid:
+		lines.append("模板：%s → %s（%s）" % [str(old_def.get("name", old_tid)), str(new_def.get("name", new_tid)), str(new_def.get("category", ""))])
+	var old_p: Dictionary = current.get("params", {}) if current.get("params", {}) is Dictionary else {}
+	var new_p: Dictionary = draft.get("params", {}) if draft.get("params", {}) is Dictionary else {}
+	for f in new_def.get("params", []):
+		if not (f is Dictionary):
+			continue
+		var pk := str(f.get("key", ""))
+		var plabel := str(f.get("label", pk))
+		var old_v = old_p.get(pk, "") if old_tid == new_tid else ""
+		var new_v = new_p.get(pk, "")
+		if str(old_v) != str(new_v):
+			if old_tid == new_tid:
+				lines.append("%s：%s → %s" % [plabel, _local_short_val(old_v), _local_short_val(new_v)])
+			else:
+				lines.append("%s：%s（新模板参数）" % [plabel, _local_short_val(new_v)])
+	var cur_adv := bool(current.get("advanced", false))
+	var new_adv := bool(draft.get("advanced", false))
+	var cur_script := str(current.get("script", ""))
+	var new_script := str(draft.get("script", ""))
+	if new_adv:
+		if not cur_adv or old_tid != new_tid:
+			lines.append("实现方式：模板生成 → 高级/自定义本地脚本（%d 字符，AI 生成，请预览后应用/上架）" % new_script.length())
+		elif cur_script != new_script:
+			lines.append("高级本地脚本：%d 字符（AI 生成，请预览后应用/上架）" % new_script.length())
+	else:
+		if cur_adv:
+			lines.append("实现方式：高级脚本 → 模板生成（GDScript 由工坊重新生成）")
+		elif old_tid != new_tid and not new_script.strip_edges().is_empty():
+			lines.append("生成脚本：由模板自动生成（%d 字符，可点「模板说明/生成代码」查看）" % new_script.length())
+	var cur_assets: Dictionary = current.get("assets", {}) if current.get("assets", {}) is Dictionary else {}
+	var new_assets: Dictionary = draft.get("assets", {}) if draft.get("assets", {}) is Dictionary else {}
+	if str(cur_assets) != str(new_assets) or (old_tid != new_tid and (not cur_assets.is_empty() or not new_assets.is_empty())):
+		lines.append("本地素材：%s → %s" % [str(cur_assets.keys()) if not cur_assets.is_empty() else "无", str(new_assets.keys()) if not new_assets.is_empty() else "无"])
+	if str(current.get("readme", "")) != str(draft.get("readme", "")):
+		lines.append("README：%s" % ("已更新" if not str(draft.get("readme", "")).strip_edges().is_empty() else "已清空（将用自动模板）"))
+	if lines.is_empty():
+		lines.append("（草稿与当前项目相同，没有检测到字段变化）")
+	return "\n".join(lines)
+
+
+func _ai_local_system_prompt() -> String:
+	var p: Array = []
+	p.append("你是《赛博排球》（Cyber Volleyball）模组工坊 BetterModMaker v5.0 的通用本地 Mod AI 助手。你用中文帮玩家通过对话制作/修改「纯本地、单机、无需服务器」的扩展 Mod：聊天/消息、背景/外观、界面/文字、音效/音乐、离线规则/计分、其他本地工具（HUD、计时、提示、练习辅助等）。说中文，直接、清楚、坦诚说明能力边界。")
+	p.append("")
+	p.append("【输出协议（必须严格遵守）】")
+	p.append("每次回复只输出一个合法 JSON 对象（不要 markdown 围栏、不要 JSON 外文字）：{\"action\":\"ask\" 或 \"propose\", \"reply\":\"给玩家看的中文回复\", \"notes\":\"可选：草稿改动说明/风险提醒\", \"project\":{...仅 action=propose 时给...}}")
+	p.append("- action=ask：需求不清、需先确认、或超出本地能力时用；此时不要给 project，reply 里可给方案或用内置模板能做到的替代。")
+	p.append("- action=propose：给出可校验草稿时用；project 只放新增/修改的顶层字段。params 可只给要改的键，工坊会合并到当前模板参数/新模板默认值；其余字段给完整新值。")
+	p.append("- 回复前自查：template id 必须在下表；字段名、类型、范围、选项必须合法；params 只放该模板列出的键；JSON 合法。")
+	p.append("")
+	p.append("【当前项目与可修改字段】")
+	p.append("- 当前项目类型是 local（本地扩展），mod_id 固定为「" + str(_project.get("mod_id", "")) + "」，不能改；type 固定 local。")
+	p.append("- 你可以修改：display_name、author、version（如 1.0.1）、description（市场简介）、readme（Markdown，可空）、template、params、advanced、script。")
+	p.append("- 不能改 assets/封面/mod_id/type/上传状态；素材由玩家在编辑器点「选择文件…」附加。你可以提醒玩家附加素材，或使用程序化默认效果。")
+	p.append("- 当前没有封面时不用生成封面，玩家会自己上传；不要因为缺封面而拒绝草稿。")
+	p.append("- 这是通用本地扩展项目；球员技能/属性不在这里做（那是球员项目的功能）。如果玩家想要新的球员角色，请他回首页点「AI 对话做 Mod」选「球员 Mod」。")
+	p.append("")
+	p.append("【首选：内置本地模板目录（稳定、无需写 GDScript；尽量用它们满足需求）】")
+	for d in _local_template_defs():
+		p.append("■ template=" + str(d.get("id", "")) + " ｜ " + str(d.get("category", "")) + " ｜ " + str(d.get("name", "")))
+		p.append("  作用：" + str(d.get("desc", "")))
+		if not str(d.get("asset_slot", "")).is_empty():
+			p.append("  可选素材槽：" + str(d.get("asset_exts", [])) + "（玩家上传；不附则用程序化效果）；素材由玩家操作，你不要写进 project。")
+		if d.get("params", []).is_empty():
+			p.append("  参数：无（template=" + str(d.get("id", "")) + " 走高级/自定义脚本：必须 advanced=true 且 script 给完整 GDScript；工坊会拦截 advanced 关闭时的自定义脚本）。")
+		else:
+			for f in d.get("params", []):
+				var line := "  - " + str(f.get("key", "")) + "（" + str(f.get("kind", "str")) + "，默认=" + str(f.get("default", "")) + "）" + str(f.get("label", ""))
+				if f.get("min") != null or f.get("max") != null:
+					line += " 范围[" + str(f.get("min")) + "," + str(f.get("max")) + "]"
+				if not _local_option_values(f).is_empty():
+					line += " 可选=" + str(_local_option_values(f))
+				if not str(f.get("hint", "")).is_empty():
+					line += "；" + str(f.get("hint", ""))
+				p.append(line)
+	p.append("")
+	p.append("【常见需求 → 模板选择】")
+	p.append("- 「聊天框太小/字太小/想保留更多聊天记录」→ local_chat_panel，改 max_lines/max_length/font_size/width/height/x/y。")
+	p.append("- 「改快捷发言短语/快捷按钮文字和颜色」→ local_quick_replies，phrases 用 | 分隔 1–5 条、每条最多 5 字符；msg_color。")
+	p.append("- 「换背景/霓虹渐变/星空/赛博氛围/使用我的图片当背景」→ local_bg_aurora；程序化参数或让玩家附加 background_image（png/jpg/jpeg/webp）。")
+	p.append("- 「屏幕标语/水印/战队口号/HUD 文字卡片/直播角标」→ local_hud_motto，title/subtitle/颜色/位置/字号/toggle_key。")
+	p.append("- 「背景音乐/BGM/自定义音乐/8-bit 音乐/提示旋律」→ local_bgm_loop；有音频让玩家附加 bgm_audio（ogg/mp3/wav）；没有就用 tempo_bpm/wave/notes/bass_notes 生成循环合成旋律（每个音符 1 拍，- 休止，如 C4 D#4 Eb4）。")
+	p.append("- 「离线闯关目标分改成 15/10 分快局」→ local_target_score（只离线 Stage 生效；联机/回放自动跳过）。")
+	p.append("- 以上都不满足、但能用本机 GDScript 实现（如屏幕时钟/计时器、本地记分板、连击提示、练习节拍器、额外 HUD 等）→ template=local_custom_script、advanced=true、script 给完整可运行脚本。")
+	p.append("")
+	p.append("【本地扩展文件布局与生命周期（编写 script 时必须遵守）】")
+	p.append("工坊导出：config.json、cover.png、README.md、CHANGELOG.md、<mod_id>.gd（有脚本时 config.aux_script=<mod_id>.gd），可选 assets/。纯配置模板 local_chat_panel 不写脚本。")
+	p.append("脚本必须第一行以 `extends Node` 开头；不要写 `class_name`、`@tool`、`static var/func`。游戏 ModLoader 加载后会 script.new() 并把实例挂到 GameCanvs 下，然后调用 `apply(mod_root: String)`；停用/热重载时先调用 `reset()` 再释放；卸载时可能调用 `uninstall(mod_root)`。实现 `apply`、`reset`（可加 `uninstall` 调 reset）并幂等清理你创建的所有节点/连接/状态。不要在 apply 里阻塞等待；可用 `call_deferred(\"_start\")`，并在 `_start` 再检查 `_booted`。实例被 add_child 到 GameCanvs，所以 `get_tree()`、`get_parent()` 可用；全局自动加载可直接用 `Game`、`GameCanvs`、`LevelManager`、`RoundManager`、`SoundManager` 等。")
+	p.append("")
+	p.append("【本地脚本 API 速查（0.72.6/0.72.10 源码核对；只用这里的成员或引擎内置控件/类）】")
+	p.append("- 界面：可 `var layer=CanvasLayer.new(); layer.layer=100; get_tree().root.add_child(layer)`（或 add_child 到 self），里面放 Control/PanelContainer/StyleBoxFlat/Label/Button/ColorRect/VBoxContainer/HBoxContainer 等。非交互 HUD 设 `mouse_filter = Control.MOUSE_FILTER_IGNORE`，否则会拦截游戏鼠标/触控。清理时 `queue_free()` 并从其父移除/置空；自定义 `_process(delta)` 或 `_unhandled_input(event)` 时记得在 reset 里 set_process(false)/set_process_unhandled_input(false)。")
+	p.append("- 全局：`Game.version`（String）、`Game.map`（BaseMap：`singal_target_score` 目标分、`web_height` 网高）、`Game.teams`（Dictionary[int, Team]，Team 有 `players`、`score`）、`Game.players`（Array[Player]）、`Game.cur_player`、`Game.is_online`、`Game.is_in_room`、`Game.in_replay_session`、`Game.is_in_setting`；信号 `Game.map_changed(value)`、`Game.on_start_game`、`Game.on_back_title`、`Game.game_started`、`Game.game_ended`、`Game.replay_session_changed(active)`。用 `if Game.is_online or Game.is_in_room or Game.in_replay_session: ...` 保护会影响对局的逻辑，只在离线单机生效。")
+	p.append("- `GameCanvs`：`player_message`（Window/PlayerMessageLabel，含 `max_chat_lines`、`max_chat_length`、`chat_font_size`、`fast_message_box` VBoxContainer、`vis_change()`），`setting`（Setting，含 `setting_dic[\"Mod\"]` 等设置页 VBoxContainer），`state`。修改 UI 后 reset 要恢复原值；不要永久隐藏/删除游戏原有节点。")
+	p.append("- `LevelManager.state` 是 String：\"Stage\" 闯关 / \"Train\" 练习 / \"Online\" 联机；只读判断即可。`RoundManager.ball` 是当前 Ball；`Player.State` 枚举 AI/Player/Empty，`Player.AtkType` Null/Normal/Kill/HighPass/HighUnPass，`Player.DigType` Defend/Atk/PassBall/DropBall。`Player` 常用字段：`global_position`、`velocity`、`team`、`is_local`、`st_value`、`color`、`skill_cd`（Timer）、`final_spike_force`、`jump_force`、`can_dash`、`is_defend`；只读优先。")
+	p.append("- 音效：`SoundManager` 是自动加载节点，内置 AudioStreamPlayer：`hunter/claw/eater/builder/ice/shooter/shootered/shockwave/violence/normal/message/hover/press/error/dash/change_1/change_2/bgm`，可用 `SoundManager.<name>.play()`。也可 `var ap=AudioStreamPlayer.new(); ap.stream=SoundManager.<name>.stream; add_child(ap); ap.play()` 或直接放 UI/自建节点。不要用 `load()` 加载外部文件；需要自定义音乐文件请用 local_bgm_loop 模板。")
+	p.append("- 通用 GDScript/Godot：`Color(\"#rrggbb\")`、`Vector2`、`ColorRect`、`GradientTexture2D`、`Tween`（`create_tween()`）、`Time.get_ticks_msec()`、`Time.get_unix_time_from_system()`、`Timer`、`randf()`、`clampf/clampi/minf/maxf/abs/round/int/float/str`、`await get_tree().create_timer(秒).timeout`。")
+	p.append("- 规则示例（仅离线）：要改目标分可直接用内置 local_target_score；自定义脚本里改 `Game.map.singal_target_score` 会影响 `Team.score` 的获胜判定（`score >= map.singal_target_score and score - other.score >= 2`），所以必须在 reset 和进入联机/非允许模式时恢复原值。不要修改网络包/其他玩家状态/游戏脚本文件。")
+	p.append("")
+	p.append("【脚本硬性禁止（LOCAL_AI_HARD，命中即被工坊拒绝）】")
+	p.append("禁止读取/修改任何文件：`FileAccess`、`DirAccess`、`ConfigFile`、`ResourceLoader`、`ResourceSaver`、`ProjectSettings`、`load(`、`preload(`；禁止网络/联机/系统：`OS.`、`HTTPRequest`、`HTTPClient`、`WebSocket*`、`StreamPeer*`、`UDPServer`、`PacketPeer*`、`Steam.`、`Net.`、`MirrorFetcher`、`Client.`、`ServerProcessor`、`@rpc`、`JavaScriptBridge`；禁止反射/动态：`Engine.`、`ClassDB.`、`get_script`；禁止敏感路径/字符串：`account.json`、`ai_config.json`、`BetterModMaker`、`_account`、`ai_config`；禁止 `class_name`、`@tool`、`static var/func`。不要试图绕过——静态检查不是沙箱，上架前请让玩家预览脚本。")
+	p.append("")
+	p.append("【明确做不到/不要承诺（当前 v5.0 范围）】")
+	p.append("- 任何需要服务器/房主裁定/联机全端同步的规则、反作弊、房间匹配、在线语音传输；本扩展只在本机生效。修改其他玩家或原生服务器逻辑不要做。")
+	p.append("- 语音聊天/麦克风采集/回声过滤/变声（需要权限与复杂采集链路，后续路线图）；回放格式改写、录像增强、深度训练 AI/自动操作对手（复杂且高风险，后续路线图）；真正替换游戏全局字体/TTF 资源（后续）；打包外部模型/插件/原生库。遇到这些用 action=ask 诚实说明不在当前版本，给能做的替代（例如 local_hud_motto 做文字标语、local_bgm_loop 做音乐、local_custom_script 做本地计时/记分 HUD）。")
+	p.append("")
+	p.append("【输出格式示例（仅示意结构，数字/文案按玩家需求改）】")
+	p.append("模板示例：{\"action\":\"propose\",\"reply\":\"我把聊天面板调大、字号改成 20，并保留 200 行历史。\",\"notes\":\"纯本地 UI 配置，重启后生效。\",\"project\":{\"display_name\":\"夜航聊天面板\",\"template\":\"local_chat_panel\",\"params\":{\"max_lines\":200,\"font_size\":20,\"width\":560,\"height\":380}}}")
+	p.append("换模板示例：{\"action\":\"propose\",\"reply\":\"给你做一套青色霓虹动态背景，压暗调轻一点。\",\"project\":{\"template\":\"local_bg_aurora\",\"params\":{\"top_color\":\"#04121f\",\"bottom_color\":\"#180b2a\",\"accent_color\":\"#27d7ff\",\"accent_color_2\":\"#b14dff\",\"dim\":0.18,\"stars\":90,\"animate\":true,\"grid\":true}}}")
+	p.append("自定义脚本示例：{\"action\":\"propose\",\"reply\":\"我给你写一个本地计时 HUD。\",\"notes\":\"进阶脚本，请先预览。\",\"project\":{\"template\":\"local_custom_script\",\"advanced\":true,\"display_name\":\"我的本地计时器\",\"script\":\"extends Node\\n...完整可运行脚本...\"}}")
+	p.append("如果玩家明确要求进阶/从零脚本，或内置模板确实做不到但 Node/引擎 UI 能做：template=local_custom_script、advanced=true、script 必须是完整可运行文件（不是片段），自己补全 extends Node、apply/reset、所有变量/函数/清理。代码尽量短、稳、防御式判空（is_instance_valid）。")
+	p.append("")
+	p.append("【可运行起步脚本示例（local_custom_script 的默认脚本，展示生命周期/UI/清理写法；可参考并扩展，不要原样照抄当最终功能）】")
+	var starter := _local_starter_script({"mod_id": str(_project.get("mod_id", "MyLocalTool")), "display_name": str(_project.get("display_name", "我的本地工具"))})
+	if starter.length() > 3800:
+		starter = starter.substr(0, 3800)
+	p.append(starter)
+	p.append("")
+	p.append("【回复策略】")
+	p.append("- 先判断能否用内置模板：能则直接用，不要写脚本；玩家要改现有项目时基于当前项目快照做最小改动，未改字段省略；params 只给要改的键。")
+	p.append("- 想换内置模板时：给新的 template 和新模板要改的 params（未给的用新模板默认值）；若换到 local_custom_script 必须 advanced=true 且 script 完整。")
+	p.append("- 玩家只是在问能做什么：action=ask，列出已支持类型（聊天面板/快捷短语/背景/标语HUD/本地音乐/离线目标分/自定义本地脚本）及边界，不要空泛承诺“所有类型都能做”。")
+	p.append("- 草稿会经过程序校验+GDScript 编译（模板脚本编译 + 自定义脚本编译/静态检查）；失败时只输出修正后的完整 JSON。不要用解释性文字包裹 JSON。")
+	return "\n".join(p)
