@@ -1,7 +1,7 @@
 extends Node
-## BetterModMaker — 模组工坊 v5.0.0（0.70+ 通用本地 Mod 工坊）
-## 球员（积木/原语/进阶 ActionNode）+ 通用本地扩展（聊天面板/快捷短语/背景/HUD/本地音乐/离线目标分/自定义 GDScript）
-## + BYOK AI 多类型草稿 + 统一校验/安装/导出/上架。
+## BetterModMaker — 模组工坊 v6.0.0（0.70+ 类型化本地 Mod 工坊）
+## 类型：球员/角色 · 装扮/饰品/粒子尾迹 · 关卡/挑战(BaseLevel) · 本地工具/脚本
+## + BYOK AI 按类型草稿 + 统一校验/预览/应用/撤销/安装/导出/上架。
 ## 入口：设置 → Mod → 「模组工坊」。
 ## GitHub 登录：OAuth Device Flow（8 位码），不填 Token；Client ID 公开，Client Secret 不进 mod。
 
@@ -574,7 +574,14 @@ func _show_home() -> void:
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	new_row.add_child(spacer2)
-	_content.add_child(_label("5.0：BYOK AI 助手现在既做球员，也能做本地扩展：聊天面板增强、自定义快捷短语、霓虹/图片背景、屏幕标语 HUD、本地音乐（附音频或合成旋律）、离线目标分规则、通用本地 GDScript 工具。全部纯本机、无需服务器；AI 只出草稿，校验/编译通过后由你确认应用与上架。", 14, Color(0.65, 0.72, 0.82), true))
+	var type_row := HBoxContainer.new()
+	type_row.add_theme_constant_override("separation", 10)
+	_content.add_child(type_row)
+	type_row.add_child(_btn("＋ 新建装扮饰品（光环/尾迹）", _new_accessory_project.bind("dress"), 250, 44))
+	type_row.add_child(_btn("＋ 新建关卡挑战", _new_level_project, 170, 44))
+	type_row.add_child(_btn("＋ 新建本地工具", _show_template_modal, 160, 44))
+	type_row.add_child(_label("类型：球员/角色 · 装扮/饰品 · 关卡/挑战 · 本地工具", 14, Color(0.75, 0.9, 1.0)))
+	_content.add_child(_label("6.0：按 Mod 类型扩展——新增「装扮/饰品」类型（Dress 贴图挂件/头饰/光环、Tail 粒子尾迹、LineTail 飘带拖尾；可自定义贴图或程序化纹样，自动解锁并进游戏配饰栏）与「关卡/挑战」类型（数据驱动 BaseLevel：对手阵容/等级、目标分、局数、难度、通关奖励）。v5 的 7 个本地工具模板保留在「＋ 新建本地工具」。BYOK AI 会按当前类型的资源规范生成草稿，校验/预览后由你应用、上架。", 14, Color(0.65, 0.72, 0.82), true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, 320)
@@ -771,12 +778,13 @@ func _show_editor() -> void:
 	_clear(_content)
 	var is_import := str(_project.get("type", "player")) == "import"
 	var is_local := _bmm_type(_project) == "local"
+	var is_accessory := _bmm_type(_project) == "accessory"
+	var is_level := _bmm_type(_project) == "level"
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	_content.add_child(top)
 	top.add_child(_btn("← 返回首页", _show_home, 100, 34, 14))
-	var kind_title := "导入的本地 mod：" if is_import else ("本地扩展：" if is_local else "球员：")
-	top.add_child(_label(kind_title + str(_project.get("display_name", "")), 21))
+	top.add_child(_label(_v6_editor_title(_project) + str(_project.get("display_name", "")), 21))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
@@ -804,6 +812,10 @@ func _show_editor() -> void:
 	_build_cover_row(body, is_import)
 	if is_import:
 		_build_import_fields(body)
+	elif is_accessory:
+		_build_accessory_fields(body)
+	elif is_level:
+		_build_level_fields(body)
 	elif is_local:
 		_build_local_fields(body)
 	else:
@@ -1440,6 +1452,12 @@ func _normalize_project(p: Dictionary) -> void:
 		return
 	if str(p.get("type", "")) == "local":
 		_normalize_local_project(p)
+		return
+	if str(p.get("type", "")) == "accessory":
+		_normalize_accessory_project(p)
+		return
+	if str(p.get("type", "")) == "level":
+		_normalize_level_project(p)
 		return
 	var scripts: Array = []
 	var raw: Array = p.get("scripts", []) if p.get("scripts", []) is Array else []
@@ -3372,6 +3390,10 @@ func _collect_editor() -> void:
 		_collect_local_fields()
 		_cover_tex = _load_cover_texture(_project_dir, _project)
 		return
+	if _bmm_type(_project) == "accessory" or _bmm_type(_project) == "level":
+		_v6_collect_fields()
+		_cover_tex = _load_cover_texture(_project_dir, _project)
+		return
 	if str(_project.get("type", "player")) == "player":
 		for k in ["color", "outline_color"]:
 			if _fields.has(k) and is_instance_valid(_fields[k]):
@@ -4475,6 +4497,10 @@ func _build_files(p: Dictionary) -> Dictionary:
 		return _build_import_files(p)
 	if str(p.get("type", "player")) == "local":
 		return _build_local_files(p)
+	if str(p.get("type", "player")) == "accessory":
+		return _build_accessory_files(p)
+	if str(p.get("type", "player")) == "level":
+		return _build_level_files(p)
 	var id := str(p.get("mod_id", "")).strip_edges()
 	var anti := PROJECTS.path_join(_project_dir).path_join("cover.png")
 	var cover_path := anti if FileAccess.file_exists(anti) else ""
@@ -4540,6 +4566,10 @@ func _build_readme(p: Dictionary) -> String:
 	var custom := str(p.get("readme", ""))
 	if not custom.strip_edges().is_empty():
 		return custom
+	if _bmm_type(p) == "accessory":
+		return _acc_readme(p)
+	if _bmm_type(p) == "level":
+		return _level_readme(p)
 	if _bmm_type(p) == "local":
 		return _local_readme(p)
 	var is_import := str(p.get("type", "player")) == "import"
@@ -4746,6 +4776,12 @@ func _validate_project(p: Dictionary) -> Array:
 		return _dedupe_errs(errs)
 	if _bmm_type(p) == "local":
 		_local_validate_project(p, errs)
+		return _dedupe_errs(errs)
+	if _bmm_type(p) == "accessory":
+		_validate_accessory_project(p, errs)
+		return _dedupe_errs(errs)
+	if _bmm_type(p) == "level":
+		_validate_level_project(p, errs)
 		return _dedupe_errs(errs)
 	# player fields
 	for k in ["cost", "set_ball_order", "first_dig_order", "spike_order"]:
@@ -5634,6 +5670,8 @@ func _on_dialog_file(path: String) -> void:
 		_on_cover_selected(path)
 	elif kind == "local_asset":
 		_on_local_asset_selected(path)
+	elif kind == "acc_asset":
+		_on_acc_asset_selected(path)
 
 
 func _on_dialog_dir(path: String) -> void:
@@ -5889,6 +5927,10 @@ func _ai_project_snapshot_for_ai() -> Dictionary:
 	var snap: Dictionary = _project.duplicate(true)
 	for k in ["cover", "uploaded_repo", "installed", "exported", "exported_repo", "import_source", "delisted_repo"]:
 		snap.erase(k)
+	if _bmm_type(_project) == "accessory" or _bmm_type(_project) == "level":
+		snap["type"] = _bmm_type(_project)
+		snap["script"] = ""
+		return snap
 	if _bmm_type(_project) == "local":
 		snap["type"] = "local"
 		if not bool(snap.get("advanced", false)):
@@ -5952,6 +5994,8 @@ func _ai_allowed_fields() -> Array:
 
 ## 把模型提出的 project 合并到当前项目，规范化 + 校验 + 编译，返回审查结果（不改 _project）。
 func _ai_merge_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
+	if _bmm_type(current) == "accessory" or _bmm_type(current) == "level":
+		return _ai_merge_typed_draft(current, proposed)
 	var local := _bmm_type(current) == "local"
 	var d: Dictionary = current.duplicate(true)
 	var allowed := _ai_allowed_fields()
@@ -6121,6 +6165,8 @@ func _ai_steps_count(scripts: Array) -> int:
 
 
 func _ai_summarize_draft(current: Dictionary, draft: Dictionary) -> String:
+	if _bmm_type(current) == "accessory" or _bmm_type(current) == "level" or _bmm_type(draft) == "accessory" or _bmm_type(draft) == "level":
+		return _ai_summarize_typed_draft(current, draft)
 	if _bmm_type(current) == "local" or _bmm_type(draft) == "local":
 		return _ai_summarize_local_draft(current, draft)
 	var lines: Array = []
@@ -6177,10 +6223,14 @@ func _ai_format_errors(errs: Array) -> String:
 
 ## 给模型的完整系统提示：角色 + 严格 JSON 协议 + 积木/进阶脚本能力表 + 示例 + 安全限制。
 func _ai_system_prompt() -> String:
+	if _bmm_type(_project) == "accessory":
+		return _ai_accessory_system_prompt()
+	if _bmm_type(_project) == "level":
+		return _ai_level_system_prompt()
 	if _bmm_type(_project) == "local":
 		return _ai_local_system_prompt()
 	var p: Array = []
-	p.append("你是《赛博排球》（Cyber Volleyball）的模组工坊 BetterModMaker 里的 AI 助手，当前项目是「球员 Mod」：帮玩家通过对话制作/修改新角色、技能、属性、特效、AI 行为等。说中文，直接、清楚、像在帮玩家搭积木。本工坊也支持通用本地扩展（聊天面板/快捷短语/背景/音乐/标语 HUD/离线目标分/自定义本地脚本），那些由首页「AI 对话做 Mod → 本地扩展」的独立会话处理。")
+	p.append("你是《赛博排球》（Cyber Volleyball）的模组工坊 BetterModMaker 里的 AI 助手，当前项目是「球员 Mod」：帮玩家通过对话制作/修改新角色、技能、属性、特效、AI 行为等。说中文，直接、清楚、像在帮玩家搭积木。本工坊还支持装扮/饰品（光环/挂件/粒子尾迹/飘带）、关卡/挑战与本地工具脚本，那些由首页「AI 对话做 Mod」选择对应类型的独立会话处理。")
 	p.append("")
 	p.append("【输出协议（必须严格遵守）】")
 	p.append("你每次回复必须是一个合法的 json 对象（不要 markdown 代码围栏、不要 JSON 以外的任何文字），结构：")
@@ -6302,6 +6352,10 @@ func _ai_build_api_messages(user_text: String) -> Array:
 
 
 func _ai_welcome_text() -> String:
+	if _bmm_type(_project) == "accessory":
+		return "我是模组工坊的装扮/饰品 AI 助手。当前项目是本地饰品（Dress 贴图挂件 / Tail 粒子尾迹 / LineTail 飘带拖尾）。用中文告诉我想做什么，比如：\n• 「做一个青蓝色霓虹光环头饰」\n• 「做成粉紫星屑拖尾，移动时飘散」\n• 「给我一条会甩动的霓虹飘带尾巴」\n• 「用我上传的图片做一个帽子挂件」（图片由你在编辑器附加，我可以先给参数）\n我会给出模板参数草稿，校验后由你点「应用到编辑器」。安装后饰品会自动解锁并出现在游戏配饰/装扮栏；我只做本机客户端可见的饰品，不改碰撞/数值，也不做整套角色换皮或新模型。"
+	if _bmm_type(_project) == "level":
+		return "我是模组工坊的关卡/挑战 AI 助手。当前项目是数据驱动的新增本地挑战关卡。用中文告诉我想怎么设计，比如：\n• 「做一个 15 分、三局两胜、橙色难度、对手都是 2 级的挑战关」\n• 「做个一局定胜负的 25 分快局，对手是两个 4 级主攻」\n• 「做一个轻松点的关卡，对手 1 级，送我金色王冠奖励」\n我会生成 BaseLevel 参数草稿（对手阵容、等级、目标分、胜局数、难度颜色、奖励）；安装重启后在闯关关卡列表末尾出现。只支持关卡数据配置，不是新地图场景/剧情脚本，也不改联机规则。"
 	if _bmm_type(_project) == "local":
 		return "我是模组工坊的通用本地 Mod AI 助手。当前项目是本地扩展（纯本机、无需服务器）。你可以直接用中文说想要什么，比如：\n• 「聊天框太小，帮我放大字号和历史行数」→ 官方 chat 配置模板\n• 「把快捷发言改成：好球、稳住、我来、漂亮、GG，金黄色」→ 快捷短语模板\n• 「做一套青紫色霓虹星空背景，压暗轻一点」或「用我上传的图片当背景」→ 背景模板\n• 「右下角显示我的战队口号 HUD，按 F9 开关」→ 标语卡片模板\n• 「做一首 120 BPM 的 8-bit 循环 BGM」或「用我附加的音乐当 BGM」→ 本地音乐模板\n• 「离线闯关目标分改成 15 分」→ 目标分规则模板\n• 「做一个本机计时器 / 连击计数器 HUD」→ 通用本地脚本（AI 写 GDScript）\n我会先出草稿（模板参数或脚本）；你预览并点「应用到编辑器」，上传封面、校验后安装/导出/一键上架。AI 不自动上架，也不做需要服务器/联机的 mod。"
 	return "我是模组工坊的 AI 助手。当前项目是球员 Mod：告诉我你想做什么球员/技能/改动，比如：\n• 「做一个角色：按技能时己方分数直接到 25，只在闯关模式生效」\n• 「扣球出球时给球加向上的力，冷却 8 秒」\n• 「给我设计三个不同风格的技能并做成积木」\n复杂逻辑也可以让我写进阶 ActionNode 脚本（GDScript）。我会先出草稿；你预览后点「应用到编辑器」，再上传封面、校验、一键上架。想聊天面板/背景/音乐/标语 HUD/离线规则等本地扩展，请回首页用「AI 对话做 Mod → 本地扩展」。"
@@ -6582,13 +6636,13 @@ func _ai_render_chat() -> void:
 		if not _ai_draft_warnings.is_empty():
 			val_txt += "\n风险提醒：" + "；".join(_ai_draft_warnings)
 		cv.add_child(_label(val_txt, 14, Color(0.72, 0.92, 0.78), true))
-		var preview_title := "动作脚本预览（AI 生成，应用前请过目）" if bool(_ai_draft.get("advanced", false)) else "动作脚本预览（由积木自动生成）"
+		var preview_title := _ai_draft_preview_title(_ai_draft)
 		cv.add_child(_label(preview_title, 14, Color(0.8, 0.86, 0.95)))
 		var prev := TextEdit.new()
 		prev.editable = false
 		prev.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 		prev.custom_minimum_size = Vector2(0, 108)
-		prev.text = str(_ai_draft.get("script", ""))
+		prev.text = _ai_draft_preview_text(_ai_draft)
 		prev.add_theme_font_size_override("font_size", 12)
 		prev.add_theme_color_override("font_readonly_color", Color(0.8, 0.87, 0.95, 1.0))
 		_ai_style_textedit(prev, true)
@@ -7171,13 +7225,17 @@ var _local_asset_slot := ""
 
 func _bmm_type(p: Dictionary) -> String:
 	var t := str(p.get("type", "player"))
-	if t == "local" or t == "import":
+	if t == "local" or t == "import" or t == "accessory" or t == "level":
 		return t
 	return "player"
 
 
 func _project_kind_label(data: Dictionary) -> String:
 	var t := _bmm_type(data)
+	if t == "accessory":
+		return "装扮/饰品"
+	if t == "level":
+		return "关卡/挑战"
 	if t == "local":
 		var def := _local_template_def(str(data.get("template", "")))
 		if def.is_empty():
@@ -8236,20 +8294,25 @@ func _ai_new_project_menu() -> void:
 	_ensure_modal()
 	_modal_kind = "ai_new_project"
 	var v := _modal_content()
-	v.add_child(_label("AI 对话做 Mod：先选项目类型", 24))
-	v.add_child(_label("BYOK：用你自己的 API key；AI 只出草稿，校验/编译通过后由你点「应用到编辑器」。球员用积木/进阶 ActionNode；本地扩展可做聊天面板、快捷短语、背景、HUD、音乐、离线目标分，也可从零写本地 GDScript。", 14, Color(0.8, 0.88, 0.98), true))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	row.add_child(_btn("球员 Mod（技能 / 属性 / 特效）", _ai_pick_player_project, 270, 50, 16))
-	row.add_child(_btn("本地扩展（聊天 / 背景 / 界面 / 音乐 / 规则 / 自定义）", _ai_pick_local_project, 400, 50, 16))
-	v.add_child(_label("提示：已有项目请先在首页打开它，再点编辑器右上角「AI 助手」——AI 会按当前项目类型修改。", 13, Color(0.72, 0.8, 0.9), true))
+	v.add_child(_label("AI 对话做 Mod：先选 Mod 类型", 24))
+	v.add_child(_label("按类型生成：AI 会收到该类型的游戏 API / 资源规范 / 示例；只出草稿，校验通过后由你点「应用到编辑器」。BYOK 用你自己的 key。", 14, Color(0.8, 0.88, 0.98), true))
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 10)
+	v.add_child(row1)
+	row1.add_child(_btn("球员 / 角色（技能/属性/特效）", _ai_pick_player_project, 330, 48, 16))
+	row1.add_child(_btn("装扮 / 饰品（光环/挂件/尾迹）", _ai_pick_accessory_project, 360, 48, 16))
 	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 10)
 	v.add_child(row2)
+	row2.add_child(_btn("关卡 / 挑战（对手/目标分/局数）", _ai_pick_level_project, 330, 48, 16))
+	row2.add_child(_btn("本地工具 / 脚本（v5 模板/自定义 GDScript）", _ai_pick_local_project, 360, 48, 16))
+	v.add_child(_label("提示：已有项目请先在首页打开它，再点编辑器右上角「AI 助手」——AI 会按当前项目类型修改。装扮/关卡是资源型类型（无自定义脚本）：AI 生成配置参数，图片/封面由你附加；皮肤整替/新地图场景/联机规则暂不在这些类型内。", 13, Color(0.72, 0.8, 0.9), true))
+	var row3 := HBoxContainer.new()
+	v.add_child(row3)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row2.add_child(sp)
-	row2.add_child(_btn("关闭", _close_modal, 90, 38, 15))
+	row3.add_child(sp)
+	row3.add_child(_btn("关闭", _close_modal, 90, 38, 15))
 
 
 func _ai_pick_player_project() -> void:
@@ -8413,3 +8476,1176 @@ func _ai_local_system_prompt() -> String:
 	p.append("- 玩家只是在问能做什么：action=ask，列出已支持类型（聊天面板/快捷短语/背景/标语HUD/本地音乐/离线目标分/自定义本地脚本）及边界，不要空泛承诺“所有类型都能做”。")
 	p.append("- 草稿会经过程序校验+GDScript 编译（模板脚本编译 + 自定义脚本编译/静态检查）；失败时只输出修正后的完整 JSON。不要用解释性文字包裹 JSON。")
 	return "\n".join(p)
+
+
+
+# ============================ v6.0 类型系统：装扮/饰品 + 关卡/挑战 ============================
+
+var _v6_kind_opt: OptionButton
+var _acc_asset_label: Label
+var _v6_preview_tex: TextureRect
+var _v6_preview_code: TextEdit
+
+
+func _v6_all_types() -> Array:
+	return [
+		{"id": "player", "name": "球员 / 角色", "desc": "积木/原语/ActionNode 行为、属性、技能、AI 钩子。"},
+		{"id": "accessory", "name": "装扮 / 饰品 / 特效尾迹", "desc": "新增可装备的饰品（Dress 贴图挂件、Tail 粒子尾迹、LineTail 飘带拖尾），带贴图资源与自动解锁。"},
+		{"id": "level", "name": "关卡 / 挑战", "desc": "数据驱动的新增本地挑战关卡：对手阵容/等级、目标分、局数、难度、奖励。"},
+		{"id": "local", "name": "本地工具 / 脚本", "desc": "v5 的聊天面板/快捷短语/背景/HUD/音乐/离线目标分/自定义 GDScript（保留为本地功能工具）。"},
+	]
+
+
+func _acc_kind_defs() -> Array:
+	return [
+		{"id": "dress", "name": "贴图挂件 / 头饰 / 光环（Dress）", "game_type": 0,
+			"desc": "新增一个跟随球员的贴图饰品：头饰、光环、眼饰、徽章等。支持单图或横向/纵向帧动画图集；也可用程序化样式或附加自己的 PNG/JPG/WEBP 贴图。",
+			"usage": "安装后重启游戏 → 游戏内「配饰/装扮」界面选择球员，在列表末尾找到本饰品并勾选装备。BMM 的解锁脚本会在加载时自动把本饰品加入已解锁列表；停用/卸载会尝试从已解锁与保存的配饰中移除本饰品。只在本机生效；联机时需对方也安装同款（或由游戏同步配饰列表）才可见。",
+			"params": [
+				_lpf("style", "程序化贴图样式（未附加图片时使用）", "choice", "halo", "有自定义贴图时不使用", null, null, [
+					{"value": "halo", "text": "霓虹光环（椭圆环）"}, {"value": "star", "text": "星芒"}, {"value": "heart", "text": "爱心"}, {"value": "emblem", "text": "菱形徽章"}]),
+				_lpf("color", "颜色 / 自定义贴图着色", "color", "#56e8ff", "自定义图片也会乘此颜色；保留原色请填 #ffffff", null, null),
+				_lpf("need_player_color", "使用球员主色染色", "bool", false, "开启后贴图随该球员主色变化", null, null),
+				_lpf("base_size", "整体缩放（256px 贴图基准）", "float", 0.45, "内置眼饰约0.1、帽子约0.2；光环/大挂件可0.35–0.8", 0.02, 5.0),
+				_lpf("offset_x", "跟随位置 X 偏移", "float", 0.0, "相对球员锚点的像素偏移", -1000.0, 1000.0),
+				_lpf("offset_y", "跟随位置 Y 偏移", "float", 0.0, "正值向下；一般保持0，用贴图偏移定位", -1000.0, 1000.0),
+				_lpf("sprite_offset_x", "贴图中心 X 偏移", "float", 0.0, "正向右；左右翻转可用 flip_h", -1000.0, 1000.0),
+				_lpf("sprite_offset_y", "贴图中心 Y 偏移", "float", -130.0, "负值向上；-130 约在头顶上方", -1000.0, 1000.0),
+				_lpf("flip_h", "随移动方向水平翻转", "bool", true, "向左移动时自动镜像", null, null),
+				_lpf("z_index", "图层 z_index", "int", 2, "越大越靠前；-5..20", -20, 50),
+				_lpf("h_frames", "帧动画：横向帧数", "int", 1, "自定义图集横向分帧；1=不切帧", 1, 64),
+				_lpf("v_frames", "帧动画：纵向帧数", "int", 1, "自定义图集纵向分帧；1=不切帧", 1, 64),
+				_lpf("fps", "帧动画 FPS", "int", 5, "h_frames*v_frames>1 时循环播放", 1, 60),
+				_lpf("alpha", "基础透明度", "float", 1.0, "0.05–1", 0.05, 1.0),
+			]},
+		{"id": "tail", "name": "粒子尾迹 / 拖尾特效（Tail）", "game_mode": 2, "game_type": 2,
+			"desc": "新增一个 GPUParticles2D 粒子尾迹饰品：移动/跳跃/扣球时在球员身后散落星屑、光尘、爱心、气泡等。",
+			"usage": "安装后重启游戏 → 配饰/装扮界面装备到球员。粒子由游戏内置 AccessoryTail 运行：可设置数量、寿命、散布范围、缩放、角度与是否只在移动时发射。适合做星屑披风、霓虹拖尾、爱心尾迹。只在本机可见；联机需对方也有同 mod。",
+			"params": [
+				_lpf("style", "程序化粒子形状（未附加图片时使用）", "choice", "star", "有自定义贴图时不使用", null, null, [
+					{"value": "glow", "text": "柔光光点"}, {"value": "star", "text": "星屑"}, {"value": "heart", "text": "爱心"}, {"value": "bubble", "text": "气泡"}]),
+				_lpf("color", "粒子着色", "color", "#7df9ff", "#ffffff 保留贴图原色；程序化白图由此色染色", null, null),
+				_lpf("base_size", "整体缩放", "float", 1.0, "粒子纹理约64px基准；0.4–2.0", 0.05, 8.0),
+				_lpf("amount", "粒子数量", "int", 24, "1–128；越多越吃性能", 1, 128),
+				_lpf("life_time", "粒子寿命（秒）", "float", 0.7, "0.05–10", 0.05, 10.0),
+				_lpf("x_range", "横向发射范围", "int", 24, "像素；0–500", 0, 500),
+				_lpf("y_range", "纵向发射范围", "int", 24, "像素；0–500", 0, 500),
+				_lpf("scale_min", "最小粒子缩放", "float", 0.8, "0.05–5", 0.05, 5.0),
+				_lpf("scale_max", "最大粒子缩放", "float", 1.4, "0.05–5，且 ≥ scale_min", 0.05, 5.0),
+				_lpf("angle_min", "最小发射角度（度）", "float", 0.0, "-180–180", -180.0, 180.0),
+				_lpf("angle_max", "最大发射角度（度）", "float", 0.0, "-180–180，且 ≥ angle_min", -180.0, 180.0),
+				_lpf("emit_on_move", "只在移动时发射", "bool", true, "关闭后静止时也持续飘散", null, null),
+				_lpf("offset_x", "跟随位置 X 偏移", "float", 0.0, "-1000–1000", -1000.0, 1000.0),
+				_lpf("offset_y", "跟随位置 Y 偏移", "float", 0.0, "-1000–1000", -1000.0, 1000.0),
+				_lpf("z_index", "图层 z_index", "int", -1, "负值在球员后方飘散", -20, 50),
+			]},
+		{"id": "linetail", "name": "飘带 / 光带拖尾（LineTail）", "game_type": 3,
+			"desc": "新增一个 Line2D 飘带/光带拖尾饰品：跟随球员运动甩动，带长度、宽度、弯曲、重力、抖动等物理参数，可选自定义图片或程序化流光纹理。",
+			"usage": "安装后重启游戏 → 配饰/装扮界面装备到球员。由游戏内置 AccessoryLineTail 运行；颜色同时作为拖尾着色。只在本机可见；联机需对方也有同 mod。",
+			"params": [
+				_lpf("style", "程序化纹理样式（未附加图片时使用）", "choice", "ribbon", "有自定义贴图时不使用", null, null, [
+					{"value": "ribbon", "text": "柔光丝带"}, {"value": "comet", "text": "彗星流光"}, {"value": "spectrum", "text": "霓虹频谱"}]),
+				_lpf("color", "拖尾颜色 / 着色", "color", "#7df9ff", "#ffffff 保留自定义贴图原色", null, null),
+				_lpf("base_size", "整体缩放", "float", 0.35, "0.05–8；内置狐尾约0.4", 0.05, 8.0),
+				_lpf("width", "光带宽度", "float", 30.0, "1–500", 1.0, 500.0),
+				_lpf("tail_length", "拖尾长度（节点数）", "int", 10, "2–200", 2, 200),
+				_lpf("segment_length", "段长", "float", 8.0, "1–100", 1.0, 100.0),
+				_lpf("follow_speed", "跟随速度", "float", 30.0, "0.1–200", 0.1, 200.0),
+				_lpf("curve_strength", "弯曲强度", "float", 0.5, "0–5", 0.0, 5.0),
+				_lpf("gravity_effect", "重力摆动", "float", 30.0, "-500–500", -500.0, 500.0),
+				_lpf("shake_offset", "摆幅", "float", 10.0, "0–100", 0.0, 100.0),
+				_lpf("shake_speed", "摆动速度", "float", 5.0, "0.1–50", 0.1, 50.0),
+				_lpf("default_pos_x", "尾端基准 X", "float", -50.0, "相对球员；负值偏左", -1000.0, 1000.0),
+				_lpf("default_pos_y", "尾端基准 Y", "float", -70.0, "负值偏上", -1000.0, 1000.0),
+				_lpf("offset_x", "跟随位置 X 偏移", "float", 0.0, "-1000–1000", -1000.0, 1000.0),
+				_lpf("offset_y", "跟随位置 Y 偏移", "float", 0.0, "-1000–1000", -1000.0, 1000.0),
+				_lpf("z_index", "图层 z_index", "int", 0, "负值在身后", -20, 50),
+			]},
+	]
+
+
+func _acc_kind_def(kind: String) -> Dictionary:
+	for d in _acc_kind_defs():
+		if str(d.get("id", "")) == kind:
+			return d
+	return {}
+
+
+func _level_param_defs() -> Array:
+	return [
+		_lpf("target_score", "单局目标分", "int", 15, "达到目标分且净胜2分赢下一局（3–99）", 3, 99),
+		_lpf("total_target_score", "总胜局数（BO 制）", "int", 2, "2=三局两胜(BO3)，1=一局定胜负", 1, 9),
+		_lpf("difficulty", "难度颜色标识", "choice", "1", "只影响关卡列表按钮颜色/观感", null, null, [
+			{"value": "-1", "text": "红色（极高/特殊）"}, {"value": "0", "text": "白色（普通）"}, {"value": "1", "text": "橙色（挑战）"}, {"value": "2", "text": "天蓝色（进阶）"}]),
+		_lpf("index", "关卡排序序号", "int", 100, "内置关卡从0开始；100 会排在内置之后（可改）", -1, 9999),
+		_lpf("opponents", "对手阵容（逗号分隔）", "str", "SecondAtker:1,SubAtker:1,MainAtker:1", "每项 球员名[:等级1–5]；如 SecondAtker:3,MainAtker:4", null, null),
+		_lpf("max_player_count", "对方最大上场人数", "int", 3, "1–6；对应对手数量", 1, 6),
+		_lpf("accessory_reward", "通关配饰奖励（逗号分隔，可空）", "str", "", "填内置或已装 mod 的配饰内部名，例如 star_tail,crown；留空=无奖励", null, null),
+	]
+
+
+func _v6_default_params(fields: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for f in fields:
+		if f is Dictionary:
+			out[str(f.get("key", ""))] = f.get("default")
+	return out
+
+
+func _v6_normalize_params(p: Dictionary, fields: Array) -> void:
+	var cur: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var out: Dictionary = {}
+	for f in fields:
+		if f is Dictionary:
+			var k := str(f.get("key", ""))
+			out[k] = _local_coerce_value(f, cur[k]) if cur.has(k) else f.get("default")
+	p["params"] = out
+
+
+func _v6_editor_title(p: Dictionary) -> String:
+	var t := _bmm_type(p)
+	if t == "import":
+		return "导入的本地 mod："
+	if t == "local":
+		return "本地工具：" + str(_local_template_def(str(p.get("template", ""))).get("category", "")) + " · "
+	if t == "accessory":
+		return "装扮 / 饰品："
+	if t == "level":
+		return "关卡 / 挑战："
+	return "球员："
+
+
+func _normalize_accessory_project(p: Dictionary) -> void:
+	p["type"] = "accessory"
+	var kind := str(p.get("kind", "")).strip_edges()
+	if _acc_kind_def(kind).is_empty():
+		kind = "dress"
+	p["kind"] = kind
+	_v6_normalize_params(p, _acc_kind_def(kind).get("params", []))
+	var assets: Dictionary = {}
+	if p.get("assets", {}) is Dictionary and not str(p["assets"].get("texture", "")).is_empty():
+		assets["texture"] = str(p["assets"].get("texture", ""))
+	if assets.is_empty():
+		p.erase("assets")
+	else:
+		p["assets"] = assets
+	p["script"] = _acc_unlock_script(p)
+
+
+func _normalize_level_project(p: Dictionary) -> void:
+	p["type"] = "level"
+	p["kind"] = "custom_stage"
+	_v6_normalize_params(p, _level_param_defs())
+	p["assets"] = {}
+	p["script"] = ""
+
+
+func _new_accessory_project(kind: String = "dress") -> void:
+	var def := _acc_kind_def(kind)
+	if def.is_empty():
+		def = _acc_kind_def("dress")
+	var pid := "MyAccessory"
+	var names := {"dress": "MyHaloCharm", "tail": "MyStarTrail", "linetail": "MyRibbonTail"}
+	pid = str(names.get(str(def.get("id", "dress")), pid))
+	if DirAccess.dir_exists_absolute(PROJECTS.path_join(pid)):
+		var n := 2
+		while DirAccess.dir_exists_absolute(PROJECTS.path_join(pid + str(n))):
+			n += 1
+		pid = pid + str(n)
+	var p: Dictionary = {
+		"type": "accessory", "kind": str(def.get("id", "dress")), "mod_id": pid,
+		"display_name": "我的光环挂件" if kind == "dress" else ("我的星屑尾迹" if kind == "tail" else "我的飘带拖尾"),
+		"author": "CPY", "version": "1.0.0", "description": str(def.get("desc", "本地装扮饰品")),
+		"params": _v6_default_params(def.get("params", [])), "assets": {}, "script": "", "cover": "", "readme": "",
+		"uploaded_repo": "", "installed": false, "exported": false,
+	}
+	_project = p
+	_project_dir = pid
+	DirAccess.make_dir_recursive_absolute(PROJECTS.path_join(pid))
+	_normalize_accessory_project(_project)
+	_save_project()
+	_show_editor()
+
+
+func _new_level_project() -> void:
+	var pid := "MyCustomStage"
+	if DirAccess.dir_exists_absolute(PROJECTS.path_join(pid)):
+		var n := 2
+		while DirAccess.dir_exists_absolute(PROJECTS.path_join(pid + str(n))):
+			n += 1
+		pid = pid + str(n)
+	var p: Dictionary = {
+		"type": "level", "kind": "custom_stage", "mod_id": pid, "display_name": "我的挑战关卡",
+		"author": "CPY", "version": "1.0.0", "description": "数据驱动的新增本地挑战关卡（对手阵容/等级、目标分、局数、难度）",
+		"params": _v6_default_params(_level_param_defs()), "assets": {}, "script": "", "cover": "", "readme": "",
+		"uploaded_repo": "", "installed": false, "exported": false,
+	}
+	_project = p
+	_project_dir = pid
+	DirAccess.make_dir_recursive_absolute(PROJECTS.path_join(pid))
+	_normalize_level_project(_project)
+	_save_project()
+	_show_editor()
+
+
+# ---------------- 装扮：解锁脚本、纹理生成、配置 ----------------
+
+func _acc_unlock_script(p: Dictionary) -> String:
+	var name := str(p.get("mod_id", "MyAccessory"))
+	return "extends Node\n## Generated by BetterModMaker v6.0.0 - accessory auto unlock.\nconst ACC_NAME := \"" + _gd_escape(name) + "\"\nvar _booted := false\n\nfunc apply(_mod_root: String) -> void:\n    _booted = true\n    call_deferred(\"_unlock\")\n\nfunc _unlock() -> void:\n    if not _booted:\n        return\n    if not UnlockedAccessory.is_unlocked(ACC_NAME):\n        UnlockedAccessory.unlock_accessory(ACC_NAME)\n\nfunc reset() -> void:\n    _booted = false\n\nfunc uninstall(_mod_root: String) -> void:\n    _booted = false\n    var changed := false\n    for pname in AccessoryConfig.saving.keys():\n        var arr = AccessoryConfig.saving[pname]\n        if arr is Array and arr.has(ACC_NAME):\n            arr.erase(ACC_NAME)\n            AccessoryConfig.saving[pname] = arr\n            changed = true\n    if changed:\n        AccessoryConfig.save_to_file()\n    if not UnlockedAccessory.is_default_unlocked(ACC_NAME) and UnlockedAccessory.is_unlocked(ACC_NAME):\n        UnlockedAccessory.lock_accessory(ACC_NAME)\n\nfunc _exit_tree() -> void:\n    _booted = false\n"
+
+
+func _acc_blend_px(img: Image, x: int, y: int, col: Color) -> void:
+	if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+		return
+	if col.a <= 0.001:
+		return
+	var old := img.get_pixel(x, y)
+	var oa := col.a + old.a * (1.0 - col.a)
+	if oa <= 0.0001:
+		return
+	var r := (col.r * col.a + old.r * old.a * (1.0 - col.a)) / oa
+	var g := (col.g * col.a + old.g * old.a * (1.0 - col.a)) / oa
+	var b := (col.b * col.a + old.b * old.a * (1.0 - col.a)) / oa
+	img.set_pixel(x, y, Color(r, g, b, oa))
+
+
+func _acc_proc_image(kind: String, prm: Dictionary) -> Image:
+	var style := str(prm.get("style", "halo"))
+	var c := Color(str(prm.get("color", "#7df9ff")))
+	if kind == "dress":
+		var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var hi := c.lightened(0.45)
+		for y in range(256):
+			for x in range(256):
+				var dx := float(x - 128)
+				var dy := float(y - 128)
+				var a := 0.0
+				var col := c
+				if style == "halo":
+					var d: float = sqrt(pow(dx / 92.0, 2.0) + pow(dy / 28.0, 2.0))
+					var core: float = clampf(1.0 - abs(d - 1.0) * 11.0, 0.0, 1.0)
+					var glow: float = exp(-pow((d - 1.0) * 5.2, 2.0)) * 0.42
+					a = clampf(core * 0.95 + glow, 0.0, 1.0)
+					col = c.lerp(hi, core * 0.7)
+				elif style == "heart":
+					var hx := dx / 92.0
+					var hy := -(dy + 8.0) / 92.0
+					var f: float = pow(hx * hx + hy * hy - 1.0, 3.0) - hx * hx * hy * hy * hy
+					var inside: float = clampf(-f * 7.0, 0.0, 1.0)
+					var glow2: float = clampf(1.0 - sqrt(dx * dx + dy * dy) / 128.0, 0.0, 1.0) * 0.22
+					a = clampf(inside + glow2, 0.0, 1.0)
+					col = c.lerp(hi, maxf(0.0, 1.0 - abs(f) * 2.0) * 0.0 + inside * 0.18)
+				elif style == "emblem":
+					var diamond: float = abs(dx) + abs(dy)
+					var core2: float = clampf((118.0 - diamond) / 3.0, 0.0, 1.0)
+					var inner: float = clampf((74.0 - diamond) / 3.0, 0.0, 1.0)
+					var glow3: float = clampf(1.0 - diamond / 170.0, 0.0, 1.0) * 0.30
+					a = clampf(core2 * 0.9 + glow3, 0.0, 1.0)
+					col = c.lerp(hi, inner)
+					if diamond > 74.0 and diamond <= 92.0:
+						col = c.lightened(0.18)
+				else:
+					var ang: float = atan2(dy, dx) - PI * 0.5
+					var dist: float = sqrt(dx * dx + dy * dy)
+					var r_lim: float = 42.0 + 62.0 * pow(maxf(0.0, cos(ang * 5.0)), 2.0)
+					var inside2: float = clampf((r_lim - dist) / 2.2, 0.0, 1.0)
+					var glow4: float = clampf(1.0 - dist / 132.0, 0.0, 1.0) * 0.28
+					a = clampf(inside2 + glow4, 0.0, 1.0)
+					col = c.lerp(hi, inside2 * 0.45)
+					if dist < 24.0 and inside2 > 0.2:
+						col = col.lerp(Color(1, 1, 1), 0.5)
+				if a > 0.0:
+					_acc_blend_px(img, x, y, Color(col.r, col.g, col.b, a))
+		return img
+	var small := 64 if kind == "tail" else 128
+	var hgt := 64
+	var img2 := Image.create(small, hgt, false, Image.FORMAT_RGBA8)
+	img2.fill(Color(0, 0, 0, 0))
+	var white := Color(1, 1, 1)
+	if kind == "tail":
+		for y in range(64):
+			for x in range(64):
+				var ddx := float(x - 32)
+				var ddy := float(y - 32)
+				var dd: float = sqrt(ddx * ddx + ddy * ddy)
+				var aa := 0.0
+				if style == "glow":
+					aa = pow(clampf(1.0 - dd / 30.0, 0.0, 1.0), 2.0)
+				elif style == "heart":
+					var hx2 := ddx / 26.0
+					var hy2 := -(ddy + 2.0) / 26.0
+					var f2: float = pow(hx2 * hx2 + hy2 * hy2 - 1.0, 3.0) - hx2 * hx2 * hy2 * hy2 * hy2
+					aa = clampf(-f2 * 10.0, 0.0, 1.0)
+				elif style == "bubble":
+					aa = clampf(1.0 - abs(dd - 22.0) / 5.0, 0.0, 1.0) * 0.9 + clampf(1.0 - dd / 30.0, 0.0, 1.0) * 0.12
+				else:
+					var ang2: float = atan2(ddy, ddx) - PI * 0.5
+					var r_lim2: float = 11.0 + 18.0 * pow(maxf(0.0, cos(ang2 * 5.0)), 2.0)
+					aa = clampf((r_lim2 - dd) / 1.6, 0.0, 1.0) + clampf(1.0 - dd / 31.0, 0.0, 1.0) * 0.20
+				if aa > 0.0:
+					_acc_blend_px(img2, x, y, Color(1, 1, 1, clampf(aa, 0.0, 1.0)))
+		return img2
+	# linetail: white ribbon texture with soft edges / wave; tinted by config.color
+	for y in range(hgt):
+		for x in range(small):
+			var u := float(x) / float(small - 1)
+			var v := float(y - 32) / 32.0
+			var aa2 := 0.0
+			if style == "comet":
+				aa2 = exp(-pow(v / 0.32, 2.0)) * pow(sin(u * PI), 0.8)
+				aa2 *= 0.55 + 0.45 * pow(u, 1.4)
+			elif style == "spectrum":
+				var wave: float = sin(u * TAU * 3.0) * 0.18
+				aa2 = clampf(1.0 - abs(v - wave) / 0.38, 0.0, 1.0) * (0.65 + 0.35 * sin(u * PI * 6.0))
+			else:
+				aa2 = exp(-pow(v / 0.42, 2.0)) * (0.55 + 0.45 * sin(u * PI))
+			if aa2 > 0.01:
+				var br := 1.0 if style == "spectrum" else 0.92
+				_acc_blend_px(img2, x, y, Color(br, br, br, clampf(aa2, 0.0, 1.0)))
+	return img2
+
+
+func _acc_texture_image(p: Dictionary) -> Image:
+	var kind := str(p.get("kind", "dress"))
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var rel := str(p.get("assets", {}).get("texture", "")) if p.get("assets", {}) is Dictionary else ""
+	if not rel.is_empty():
+		var path := PROJECTS.path_join(_project_dir).path_join(rel)
+		if FileAccess.file_exists(path):
+			var img := _load_image_file(path)
+			if img != null:
+				img.convert(Image.FORMAT_RGBA8)
+				var max_side := 512
+				var w := img.get_width()
+				var h := img.get_height()
+				if maxi(w, h) > max_side:
+					var s := float(max_side) / float(maxi(w, h))
+					img.resize(maxi(1, int(w * s)), maxi(1, int(h * s)), Image.INTERPOLATE_LANCZOS)
+				return img
+	return _acc_proc_image(kind, prm)
+
+
+func _acc_res_bytes(img: Image) -> PackedByteArray:
+	if img == null:
+		return PackedByteArray()
+	var tex := ImageTexture.create_from_image(img)
+	var tmp := ROOT.path_join("_acc_tex_%d_%d.res" % [Time.get_ticks_usec(), randi() % 99991])
+	var err := ResourceSaver.save(tex, tmp)
+	if err != OK:
+		return PackedByteArray()
+	var bytes := FileAccess.get_file_as_bytes(tmp)
+	if FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	return bytes
+
+
+func _acc_saving_config(p: Dictionary) -> Dictionary:
+	var id := str(p.get("mod_id", "MyAccessory"))
+	var kind := str(p.get("kind", "dress"))
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var has_img := p.get("assets", {}) is Dictionary and not str(p["assets"].get("texture", "")).is_empty()
+	var tint_hex := str(prm.get("color", "#ffffff"))
+	var cfg: Dictionary = {
+		"display_name": str(p.get("display_name", id)),
+		"z_index": int(prm.get("z_index", 1)),
+		"base_size": float(prm.get("base_size", 0.45)),
+		"need_player_color": bool(prm.get("need_player_color", false)),
+		"offset": [float(prm.get("offset_x", 0.0)), float(prm.get("offset_y", 0.0))],
+		"texture_path": "user://mods/%s/Accessory/Textures/%s.res" % [id, id],
+		"base_alpha": float(prm.get("alpha", 1.0)),
+		"persistent": true,
+		"start_game": false,
+	}
+	if kind == "dress":
+		cfg["type"] = 0
+		cfg["color"] = [1.0, 1.0, 1.0, 1.0] if not has_img else tint_hex
+		cfg["sprite_offset"] = [float(prm.get("sprite_offset_x", 0.0)), float(prm.get("sprite_offset_y", -130.0))]
+		cfg["flip_h"] = bool(prm.get("flip_h", true))
+		cfg["need_drag"] = false
+		cfg["need_x_drag"] = false
+		cfg["need_y_drag"] = false
+		cfg["can_breathe"] = false
+		cfg["tilt_amount"] = 0.0
+		cfg["skew_amount"] = 0.0
+		cfg["h_frames"] = int(prm.get("h_frames", 1))
+		cfg["v_frames"] = int(prm.get("v_frames", 1))
+		cfg["fps"] = int(prm.get("fps", 5))
+	elif kind == "tail":
+		cfg["type"] = 2
+		cfg["color"] = tint_hex
+		cfg["amount"] = int(prm.get("amount", 24))
+		cfg["life_time"] = float(prm.get("life_time", 0.7))
+		cfg["x_range"] = int(prm.get("x_range", 24))
+		cfg["y_range"] = int(prm.get("y_range", 24))
+		cfg["scale_min"] = float(prm.get("scale_min", 0.8))
+		cfg["scale_max"] = float(prm.get("scale_max", 1.4))
+		cfg["angle_min"] = float(prm.get("angle_min", 0.0))
+		cfg["angle_max"] = float(prm.get("angle_max", 0.0))
+		cfg["emit_on_move"] = bool(prm.get("emit_on_move", true))
+	else:
+		cfg["type"] = 3
+		cfg["color"] = tint_hex
+		cfg["width"] = float(prm.get("width", 30.0))
+		cfg["tail_length"] = int(prm.get("tail_length", 10))
+		cfg["segment_length"] = float(prm.get("segment_length", 8.0))
+		cfg["follow_speed"] = float(prm.get("follow_speed", 30.0))
+		cfg["curve_strength"] = float(prm.get("curve_strength", 0.5))
+		cfg["gravity_effect"] = float(prm.get("gravity_effect", 30.0))
+		cfg["shake_offset"] = float(prm.get("shake_offset", 10.0))
+		cfg["shake_speed"] = float(prm.get("shake_speed", 5.0))
+		cfg["default_pos"] = [float(prm.get("default_pos_x", -50.0)), float(prm.get("default_pos_y", -70.0))]
+		cfg["need_drag"] = false
+		cfg["can_breathe"] = false
+		cfg["tilt_amount"] = 0.0
+		cfg["skew_amount"] = 0.0
+	return cfg
+
+
+func _build_accessory_files(p: Dictionary) -> Dictionary:
+	var id := str(p.get("mod_id", "")).strip_edges()
+	if id.is_empty():
+		return {}
+	var pdir := PROJECTS.path_join(_project_dir)
+	var cover_path := pdir.path_join("cover.png")
+	if not FileAccess.file_exists(cover_path):
+		return {}
+	var img := _acc_texture_image(p)
+	if img == null:
+		return {}
+	var res_bytes := _acc_res_bytes(img)
+	if res_bytes.is_empty():
+		return {}
+	var script := _acc_unlock_script(p)
+	var cfg: Dictionary = {"mod_name": id, "display_name": str(p.get("display_name", id)), "version": str(p.get("version", "1.0.0")), "author": str(p.get("author", "CPY")), "description": str(p.get("description", "")), "aux_script": id + ".gd"}
+	var out: Dictionary = {}
+	out["config.json"] = JSON.stringify(cfg, "\t").to_utf8_buffer()
+	out["cover.png"] = FileAccess.get_file_as_bytes(cover_path)
+	out["README.md"] = _build_readme(p).to_utf8_buffer()
+	out["CHANGELOG.md"] = _build_changelog(p).to_utf8_buffer()
+	out[id + ".gd"] = script.to_utf8_buffer()
+	out["Accessory/Configs/%s.saving" % id] = JSON.stringify(_acc_saving_config(p), "\t").to_utf8_buffer()
+	out["Accessory/Textures/%s.res" % id] = res_bytes
+	return out
+
+
+# ---------------- 关卡：BaseLevel JSON ----------------
+
+func _level_opponents(p: Dictionary) -> Array:
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var out: Array = []
+	for raw in str(prm.get("opponents", "")).split(",", false):
+		var tok := str(raw).strip_edges()
+		if tok.is_empty():
+			continue
+		var parts := tok.split(":", false)
+		var pname := str(parts[0]).strip_edges()
+		var lv := 1
+		if parts.size() > 1 and str(parts[1]).strip_edges().is_valid_int():
+			lv = clampi(int(parts[1]), 1, 20)
+		var d: Dictionary = {"player_name": pname, "index": out.size() + 1}
+		if lv > 1:
+			for k in ["size_level", "defend_level", "jump_level", "speed_level", "force_level", "reaction_level", "atk_range_level", "dig_level", "dash_level"]:
+				d[k] = lv
+		out.append(d)
+	return out
+
+
+func _level_json_dict(p: Dictionary) -> Dictionary:
+	var id := str(p.get("mod_id", "MyCustomStage"))
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var out: Dictionary = {
+		"name": id,
+		"index": int(prm.get("index", 100)),
+		"max_player_count": int(prm.get("max_player_count", 3)),
+		"singal_target_score": int(prm.get("target_score", 15)),
+		"total_target_score": int(prm.get("total_target_score", 2)),
+		"difficulty": int(prm.get("difficulty", "1")),
+		"team": _level_opponents(p),
+	}
+	var rewards: Array = []
+	for rr in str(prm.get("accessory_reward", "")).split(",", false):
+		var rn := str(rr).strip_edges()
+		if not rn.is_empty() and not rewards.has(rn):
+			rewards.append(rn)
+	if not rewards.is_empty():
+		out["accessory_reward"] = rewards
+	return out
+
+
+func _build_level_files(p: Dictionary) -> Dictionary:
+	var id := str(p.get("mod_id", "")).strip_edges()
+	if id.is_empty():
+		return {}
+	var pdir := PROJECTS.path_join(_project_dir)
+	var cover_path := pdir.path_join("cover.png")
+	if not FileAccess.file_exists(cover_path):
+		return {}
+	var cfg: Dictionary = {"mod_name": id, "display_name": str(p.get("display_name", id)), "version": str(p.get("version", "1.0.0")), "author": str(p.get("author", "CPY")), "description": str(p.get("description", ""))}
+	var out: Dictionary = {}
+	out["config.json"] = JSON.stringify(cfg, "\t").to_utf8_buffer()
+	out["cover.png"] = FileAccess.get_file_as_bytes(cover_path)
+	out["README.md"] = _build_readme(p).to_utf8_buffer()
+	out["CHANGELOG.md"] = _build_changelog(p).to_utf8_buffer()
+	out["Level/Levels/%s.json" % id] = JSON.stringify(_level_json_dict(p), "\t").to_utf8_buffer()
+	return out
+
+
+func _acc_readme(p: Dictionary) -> String:
+	var def := _acc_kind_def(str(p.get("kind", "dress")))
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var t := "# %s\n\n%s\n\n" % [str(p.get("display_name", p.get("mod_id", ""))), str(p.get("description", ""))]
+	t += "作者：%s  \n版本：%s  \n类型：装扮/饰品 · %s  \n\n" % [str(p.get("author", "CPY")), str(p.get("version", "1.0.0")), str(def.get("name", ""))]
+	t += "本 mod 由 **BetterModMaker v6.0 类型工坊**生成（AccessoryConfig 资源 + 贴图 + 自动解锁脚本）。\n\n## 怎么用\n\n" + str(def.get("usage", "")) + "\n\n"
+	t += "## 文件与原理\n\n- `Accessory/Configs/%s.saving`：AccessoryConfig JSON；`type=%d`，由游戏内置 `AccessoryConfig` 从 mod 目录加载。\n" % [str(p.get("mod_id", "")), int(def.get("game_type", 0))]
+	t += "- `Accessory/Textures/%s.res`：由工坊把图片/程序化图案转成的 Godot ImageTexture 资源——游戏 `Accessory` 只接受 `load()` 可读的资源，直接放 PNG 在运行时不可 `load()`，所以必须转换。\n" % str(p.get("mod_id", ""))
+	t += "- `%s.gd`：`apply` 时把饰品加入已解锁列表；`uninstall` 尝试从已解锁与已保存配饰中移除，不改游戏本体文件。\n" % str(p.get("mod_id", ""))
+	t += "- 可调颜色=%s、缩放=%.2f、偏移=(%.1f, %.1f)。自定义贴图请随 mod 使用，并确认有权使用该美术资源。\n\n" % [str(prm.get("color", "")), float(prm.get("base_size", 1.0)), float(prm.get("offset_x", 0.0)), float(prm.get("offset_y", 0.0))]
+	t += "## 边界\n\n- 仅客户端本地外观/粒子表现，不改球员碰撞/判定/数值；联机时其他玩家是否可见取决于其是否也安装本 mod 或游戏同步。\n- 不替换原版角色/球的基础骨骼或整套动画贴图；那是更深层的皮肤替换，当前版本未列为稳定模板。\n"
+	return t
+
+
+func _level_readme(p: Dictionary) -> String:
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	var t := "# %s\n\n%s\n\n" % [str(p.get("display_name", p.get("mod_id", ""))), str(p.get("description", ""))]
+	t += "作者：%s  \n版本：%s  \n类型：关卡/挑战（数据驱动 BaseLevel 资源）  \n\n" % [str(p.get("author", "CPY")), str(p.get("version", "1.0.0"))]
+	t += "本 mod 由 **BetterModMaker v6.0 类型工坊**生成。\n\n## 怎么用\n\n1. 安装到本机后重启游戏（或回标题重载 Mod）。\n2. 进入闯关模式关卡列表，在内置关卡之后找到本关卡（排序序号 %s）；点击即可开始。\n3. 目标分 %s、总胜局 %s（BO%d）、对手阵容：`%s`。\n\n" % [str(prm.get("index", 100)), str(prm.get("target_score", 15)), str(prm.get("total_target_score", 2)), 2 * int(prm.get("total_target_score", 2)) - 1, str(prm.get("opponents", ""))]
+	t += "## 原理与边界\n\n- `Level/Levels/%s.json` 被游戏 `BaseLevel.get_all_levels()` 从 mod 目录扫描并转为 BaseLevel；使用游戏现有地图场景/规则，可自定义对手、等级、目标分、胜局数、难度颜色、通关配饰奖励。\n- 仅在本地离线关卡列表/对局生效；不是新的地图几何/美术场景，也不包含自定义关卡脚本/剧情事件（后续路线）；联机房间不保证加载本地关卡。\n" % str(p.get("mod_id", ""))
+	return t
+
+
+func _build_readme_branch(p: Dictionary) -> String:
+	if _bmm_type(p) == "accessory":
+		return _acc_readme(p)
+	if _bmm_type(p) == "level":
+		return _level_readme(p)
+	if _bmm_type(p) == "local":
+		return _local_readme(p)
+	return ""
+
+
+
+func _v6_build_common_fields(body: VBoxContainer, type_text: String) -> void:
+	_make_row_label(body, "基础信息（%s）" % type_text)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 6)
+	body.add_child(g)
+	for item in [
+		["mod_id", "内部 ID（英文/数字/下划线，文件名/饰品名/关卡名）", str(_project.get("mod_id", ""))],
+		["display_name", "显示名", str(_project.get("display_name", ""))],
+		["author", "作者", str(_project.get("author", "CPY"))],
+		["version", "版本（如 1.0.0）", str(_project.get("version", "1.0.0"))],
+		["description", "简介", str(_project.get("description", ""))],
+	]:
+		_editor_field(g, item[0], item[1], item[2])
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 8)
+	body.add_child(rh)
+	rh.add_child(_label("README（市场详情页会显示，支持 Markdown；不写则按类型自动生成）", 16, Color(0.6, 0.9, 1.0)))
+	var rsp := Control.new()
+	rsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rh.add_child(rsp)
+	rh.add_child(_btn("恢复默认模板", _reset_readme_clicked, 120, 32, 13))
+	_readme_edit = TextEdit.new()
+	_readme_edit.custom_minimum_size = Vector2(0, 110)
+	_readme_edit.add_theme_font_size_override("font_size", 14)
+	_readme_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var cur_readme := str(_project.get("readme", ""))
+	_readme_edit.text = cur_readme if not cur_readme.strip_edges().is_empty() else _build_readme(_project)
+	_readme_dirty = false
+	_readme_edit.text_changed.connect(_on_readme_text_changed)
+	body.add_child(_readme_edit)
+
+
+func _v6_build_param_form(body: VBoxContainer, fields: Array, values: Dictionary) -> void:
+	_local_param_edits.clear()
+	if fields.is_empty():
+		return
+	var pg := GridContainer.new()
+	pg.columns = 3
+	pg.add_theme_constant_override("h_separation", 12)
+	pg.add_theme_constant_override("v_separation", 6)
+	body.add_child(pg)
+	for f in fields:
+		if not (f is Dictionary):
+			continue
+		var k := str(f.get("key", ""))
+		var kind := str(f.get("kind", "str"))
+		var lab := _label(str(f.get("label", k)), 15, Color(0.86, 0.92, 1.0), true)
+		lab.custom_minimum_size = Vector2(250, 0)
+		lab.tooltip_text = str(f.get("hint", ""))
+		pg.add_child(lab)
+		var ctl: Control
+		var cur_val = values.get(k, f.get("default"))
+		if kind == "bool":
+			var cb := CheckBox.new()
+			cb.focus_mode = Control.FOCUS_NONE
+			cb.button_pressed = bool(cur_val)
+			cb.text = "开启"
+			cb.add_theme_font_size_override("font_size", 15)
+			ctl = cb
+		elif kind == "choice":
+			var ob := OptionButton.new()
+			ob.focus_mode = Control.FOCUS_NONE
+			ob.custom_minimum_size = Vector2(260, 34)
+			ob.add_theme_font_size_override("font_size", 15)
+			var opts: Array = f.get("options", [])
+			var sel := 0
+			for oi in range(opts.size()):
+				var od: Dictionary = opts[oi] if opts[oi] is Dictionary else {"value": str(opts[oi]), "text": str(opts[oi])}
+				ob.add_item(str(od.get("text", od.get("value", ""))), oi)
+				if str(od.get("value", "")) == str(cur_val):
+					sel = oi
+			ob.selected = sel
+			ctl = ob
+		else:
+			var le := _line(str(cur_val))
+			le.tooltip_text = str(f.get("hint", ""))
+			le.custom_minimum_size = Vector2(250, 36)
+			ctl = le
+		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pg.add_child(ctl)
+		var hint := _label(str(f.get("hint", "")), 12, Color(0.62, 0.72, 0.84), true)
+		hint.custom_minimum_size = Vector2(300, 0)
+		pg.add_child(hint)
+		_local_param_edits[k] = {"field": f, "control": ctl, "kind": kind}
+
+
+func _v6_collect_params() -> Dictionary:
+	var prm: Dictionary = {}
+	for k in _local_param_edits.keys():
+		var info: Dictionary = _local_param_edits[k]
+		var f: Dictionary = info.get("field", {})
+		var ctl = info.get("control")
+		if not is_instance_valid(ctl):
+			continue
+		var kind := str(info.get("kind", "str"))
+		var raw
+		if kind == "bool":
+			raw = bool(ctl.button_pressed)
+		elif kind == "choice":
+			var opts: Array = f.get("options", [])
+			var idx: int = ctl.selected
+			if idx >= 0 and idx < opts.size():
+				var od: Dictionary = opts[idx] if opts[idx] is Dictionary else {"value": str(opts[idx])}
+				raw = str(od.get("value", ""))
+			else:
+				raw = str(f.get("default", ""))
+		elif kind == "int":
+			var si := str(ctl.text).strip_edges()
+			raw = int(si) if si.is_valid_int() else si
+		elif kind == "float":
+			var sf := str(ctl.text).strip_edges()
+			raw = float(sf) if sf.is_valid_float() else sf
+		else:
+			raw = str(ctl.text)
+		prm[str(k)] = raw
+	return prm
+
+
+func _v6_collect_fields() -> void:
+	_project["params"] = _v6_collect_params()
+	if _bmm_type(_project) == "accessory":
+		_project["script"] = _acc_unlock_script(_project)
+	else:
+		_project["script"] = ""
+	if is_instance_valid(_readme_edit):
+		if _readme_dirty:
+			var rt := str(_readme_edit.text)
+			_project["readme"] = rt if not rt.strip_edges().is_empty() else ""
+		elif str(_project.get("readme", "")).strip_edges().is_empty():
+			_project["readme"] = ""
+
+
+func _v6_update_header_fields() -> void:
+	for k in ["mod_id", "display_name", "author", "version", "description"]:
+		if _fields.has(k) and is_instance_valid(_fields[k]):
+			_project[k] = str(_fields[k].text).strip_edges()
+
+
+func _acc_asset_state_text() -> String:
+	var rel := ""
+	if _project.get("assets", {}) is Dictionary:
+		rel = str(_project["assets"].get("texture", ""))
+	if rel.is_empty():
+		return "当前：未附加自定义贴图（使用程序化样式）"
+	var fp := PROJECTS.path_join(_project_dir).path_join(rel)
+	if not FileAccess.file_exists(fp):
+		return "当前：%s（文件缺失，请重新选择或移除）" % rel
+	return "当前：已附加 %s" % rel.get_file()
+
+
+func _build_accessory_fields(body: VBoxContainer) -> void:
+	_v6_build_common_fields(body, "装扮 / 饰品 / 特效尾迹 · AccessoryConfig")
+	var kind := str(_project.get("kind", "dress"))
+	var def := _acc_kind_def(kind)
+	_make_row_label(body, "饰品种类（Dress 贴图挂件 / Tail 粒子尾迹 / LineTail 飘带拖尾）")
+	var kr := HBoxContainer.new()
+	kr.add_theme_constant_override("separation", 10)
+	body.add_child(kr)
+	_v6_kind_opt = OptionButton.new()
+	_v6_kind_opt.focus_mode = Control.FOCUS_NONE
+	_v6_kind_opt.custom_minimum_size = Vector2(430, 36)
+	_v6_kind_opt.add_theme_font_size_override("font_size", 15)
+	var kdefs := _acc_kind_defs()
+	var kidx := 0
+	for i in range(kdefs.size()):
+		var kd: Dictionary = kdefs[i]
+		_v6_kind_opt.add_item(str(kd.get("name", "")), i)
+		if str(kd.get("id", "")) == kind:
+			kidx = i
+	_v6_kind_opt.selected = kidx
+	_v6_kind_opt.item_selected.connect(_on_acc_kind_changed)
+	kr.add_child(_v6_kind_opt)
+	body.add_child(_label("作用：" + str(def.get("desc", "")), 13, Color(0.75, 0.84, 0.95), true))
+	_make_row_label(body, "饰品参数（保存/校验/安装/导出/上架时按这里当前值生成）")
+	_v6_build_param_form(body, def.get("params", []), _project.get("params", {}) if _project.get("params", {}) is Dictionary else {})
+	_make_row_label(body, "贴图素材（可选；不附加则用上面的程序化样式生成）")
+	var ar := HBoxContainer.new()
+	ar.add_theme_constant_override("separation", 8)
+	body.add_child(ar)
+	_acc_asset_label = _label(_acc_asset_state_text(), 15, Color(0.85, 0.95, 1.0), true)
+	_acc_asset_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ar.add_child(_acc_asset_label)
+	ar.add_child(_btn("选择贴图…", _choose_acc_texture, 120, 36, 14))
+	ar.add_child(_btn("移除贴图", _remove_acc_texture, 100, 36, 14))
+	body.add_child(_label("贴图要求：PNG/JPG/WEBP，建议透明底 PNG，≤24MB；Dress 用单图或图集(h_frames/v_frames)，Tail 建议 ≤128px 小图，LineTail 建议横向长条图。工坊会缩放并把图片转换为游戏 load() 可读的 .res 纹理资源（直接放 PNG 在运行时不可 load）。自定义贴图同样会乘「颜色」参数，保留原色请把颜色设为 #ffffff。", 12, Color(0.7, 0.8, 0.9), true))
+	var pv := HBoxContainer.new()
+	pv.add_theme_constant_override("separation", 14)
+	body.add_child(pv)
+	_v6_preview_tex = TextureRect.new()
+	_v6_preview_tex.custom_minimum_size = Vector2(180, 180)
+	_v6_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_v6_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pv.add_child(_v6_preview_tex)
+	var img := _acc_texture_image(_project)
+	if img != null:
+		_v6_preview_tex.texture = ImageTexture.create_from_image(img)
+	var pv_col := VBoxContainer.new()
+	pv_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pv.add_child(pv_col)
+	pv_col.add_child(_label("贴图/程序化样式预览（仅展示纹理；实际大小、位置、粒子/飘带效果以游戏内为准）", 13, Color(1.0, 0.9, 0.65), true))
+	pv_col.add_child(_label("生成的资源文件：Accessory/Configs/%s.saving + Accessory/Textures/%s.res + 自动解锁脚本 %s.gd（可在下方预览）。" % [str(_project.get("mod_id", "")), str(_project.get("mod_id", "")), str(_project.get("mod_id", ""))], 12, Color(0.72, 0.82, 0.92), true))
+	_v6_preview_code = TextEdit.new()
+	_v6_preview_code.editable = false
+	_v6_preview_code.custom_minimum_size = Vector2(0, 170)
+	_v6_preview_code.add_theme_font_size_override("font_size", 12)
+	_v6_preview_code.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_v6_preview_code.text = "// Accessory/Configs/" + str(_project.get("mod_id", "")) + ".saving\n" + JSON.stringify(_acc_saving_config(_project), "\t") + "\n\n// " + str(_project.get("mod_id", "")) + ".gd\n" + _acc_unlock_script(_project)
+	body.add_child(_v6_preview_code)
+
+
+func _build_level_fields(body: VBoxContainer) -> void:
+	_v6_build_common_fields(body, "关卡 / 挑战 · 数据驱动 BaseLevel")
+	body.add_child(_label("作用：新增一个出现在本机闯关关卡列表里的挑战关卡（对手阵容/等级、单局目标分、总胜局、难度颜色、通关配饰奖励）。使用游戏现有地图与规则，不改地图几何/美术，不写自定义关卡脚本。", 14, Color(0.82, 0.9, 1.0), true))
+	_make_row_label(body, "关卡参数（保存/校验/安装/导出/上架时按这里当前值生成）")
+	_v6_build_param_form(body, _level_param_defs(), _project.get("params", {}) if _project.get("params", {}) is Dictionary else {})
+	body.add_child(_label("对手可用原版球员名（SecondAtker/SubAtker/MainAtker）或已安装的角色 mod 内部 ID（如角色 mod 的 mod_id）；可选等级 1–5 会套用到该对手的全部等级项。配饰奖励名必须是内置或已安装配饰的内部名（例如 black_cap、angry_eyes 或自定义饰品 mod 的 mod_id）。", 12, Color(0.72, 0.82, 0.92), true))
+	_v6_preview_code = TextEdit.new()
+	_v6_preview_code.editable = false
+	_v6_preview_code.custom_minimum_size = Vector2(0, 180)
+	_v6_preview_code.add_theme_font_size_override("font_size", 12)
+	_v6_preview_code.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_v6_preview_code.text = "// Level/Levels/" + str(_project.get("mod_id", "")) + ".json\n" + JSON.stringify(_level_json_dict(_project), "\t")
+	body.add_child(_v6_preview_code)
+
+
+func _on_acc_kind_changed(idx: int) -> void:
+	if _bmm_type(_project) != "accessory":
+		return
+	_collect_editor()
+	var kdefs := _acc_kind_defs()
+	if idx < 0 or idx >= kdefs.size():
+		return
+	var kd: Dictionary = kdefs[idx]
+	var new_kind := str(kd.get("id", "dress"))
+	if new_kind == str(_project.get("kind", "")):
+		return
+	_project["kind"] = new_kind
+	_project["params"] = _v6_default_params(kd.get("params", []))
+	_project["description"] = str(kd.get("desc", ""))
+	if _fields.has("description") and is_instance_valid(_fields["description"]):
+		_fields["description"].text = str(_project["description"])
+	_normalize_accessory_project(_project)
+	_save_project()
+	_show_editor()
+	_set_status("已切换饰品种类：%s（参数重置为该种类默认值，贴图保留）" % str(kd.get("name", new_kind)), Color(0.55, 1.0, 0.7))
+
+
+func _choose_acc_texture() -> void:
+	if _screen == "editor":
+		_collect_editor()
+	_open_dialog(FileDialog.FILE_MODE_OPEN_FILE, "选择饰品贴图（PNG/JPG/WEBP，透明底 PNG 最佳）", "*.png, *.jpg, *.jpeg, *.webp ; 图片文件（PNG/JPG/WEBP）", "acc_asset")
+
+
+func _on_acc_asset_selected(path: String) -> void:
+	if _bmm_type(_project) != "accessory" or _project_dir.is_empty():
+		return
+	var ext := path.get_extension().to_lower()
+	if ext == "jpeg":
+		ext = "jpg"
+	if not ["png", "jpg", "webp"].has(ext):
+		_set_status("饰品贴图格式不支持：只允许 PNG/JPG/WEBP", Color(1.0, 0.6, 0.5))
+		return
+	var probe_f := FileAccess.open(path, FileAccess.READ)
+	if probe_f == null:
+		_set_status("贴图读取失败：" + path, Color(1.0, 0.6, 0.5))
+		return
+	var pre := probe_f.get_length()
+	probe_f.close()
+	if pre <= 0 or pre > LOCAL_ASSET_MAX_BYTES:
+		_set_status("贴图文件为空或过大（上限 %d MB）" % (LOCAL_ASSET_MAX_BYTES / 1048576), Color(1.0, 0.6, 0.5))
+		return
+	var img := _load_image_file(path)
+	if img == null:
+		_set_status("贴图无法解码：请换 PNG/JPG/WEBP", Color(1.0, 0.6, 0.5))
+		return
+	var data := FileAccess.get_file_as_bytes(path)
+	if data.is_empty():
+		_set_status("贴图读取失败", Color(1.0, 0.6, 0.5))
+		return
+	var pdir := PROJECTS.path_join(_project_dir)
+	for e in ["png", "jpg", "webp"]:
+		var oldp := pdir.path_join("assets/texture." + e)
+		if FileAccess.file_exists(oldp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(oldp))
+	var rel := "assets/texture." + ext
+	if not _write_bytes(pdir.path_join(rel), data):
+		_set_status("贴图写入项目目录失败", Color(1.0, 0.6, 0.5))
+		return
+	_project["assets"] = {"texture": rel}
+	_save_project()
+	_show_editor()
+	_set_status("已附加饰品贴图：%s（%s）" % [path.get_file(), ("%dx%d" % [img.get_width(), img.get_height()])], Color(0.55, 1.0, 0.7))
+
+
+func _remove_acc_texture() -> void:
+	if _bmm_type(_project) != "accessory" or _project_dir.is_empty():
+		return
+	if _screen == "editor":
+		_collect_editor()
+	var pdir := PROJECTS.path_join(_project_dir)
+	for e in ["png", "jpg", "webp"]:
+		var oldp := pdir.path_join("assets/texture." + e)
+		if FileAccess.file_exists(oldp):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(oldp))
+	_project.erase("assets")
+	_save_project()
+	_show_editor()
+	_set_status("已移除自定义贴图，改用程序化样式", Color(0.55, 1.0, 0.7))
+
+
+# ---------------- 校验 ----------------
+
+func _v6_validate_params(prm: Dictionary, fields: Array, prefix: String, errs: Array) -> void:
+	for f in fields:
+		if not (f is Dictionary):
+			continue
+		var key := str(f.get("key", ""))
+		var label := prefix + str(f.get("label", key))
+		var kind := str(f.get("kind", "str"))
+		if not prm.has(key):
+			errs.append("参数缺失：%s" % label)
+			continue
+		var v = prm[key]
+		if kind == "int":
+			if typeof(v) != TYPE_INT:
+				errs.append("%s 必须是整数（当前：%s）" % [label, str(v)])
+			else:
+				if f.get("min") != null and int(v) < int(f.get("min")):
+					errs.append("%s = %s 小于下限 %s" % [label, str(v), str(f.get("min"))])
+				if f.get("max") != null and int(v) > int(f.get("max")):
+					errs.append("%s = %s 超过上限 %s" % [label, str(v), str(f.get("max"))])
+		elif kind == "float":
+			if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
+				errs.append("%s 必须是数字（当前：%s）" % [label, str(v)])
+			else:
+				var fv := float(v)
+				if f.get("min") != null and fv < float(f.get("min")) - 0.0001:
+					errs.append("%s = %s 小于下限 %s" % [label, str(v), str(f.get("min"))])
+				if f.get("max") != null and fv > float(f.get("max")) + 0.0001:
+					errs.append("%s = %s 超过上限 %s" % [label, str(v), str(f.get("max"))])
+		elif kind == "bool":
+			if not (v is bool):
+				errs.append("%s 必须是 true/false" % label)
+		elif kind == "color":
+			if not (v is String) or not _is_hex_color(v):
+				errs.append("%s 不是 #RRGGBB 颜色：%s" % [label, str(v)])
+		elif kind == "choice":
+			if not _local_option_values(f).has(str(v)):
+				errs.append("%s 取值不合法：%s" % [label, str(v)])
+		else:
+			if not (v is String):
+				errs.append("%s 必须是文本" % label)
+
+
+func _validate_accessory_project(p: Dictionary, errs: Array) -> void:
+	var kind := str(p.get("kind", ""))
+	var def := _acc_kind_def(kind)
+	if def.is_empty():
+		errs.append("未知饰品种类：%s" % kind)
+		return
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	_v6_validate_params(prm, def.get("params", []), "饰品·", errs)
+	if not errs.is_empty():
+		return
+	if kind == "tail" and float(prm.get("scale_max", 1.0)) < float(prm.get("scale_min", 1.0)):
+		errs.append("Tail：最大粒子缩放不能小于最小粒子缩放")
+	if kind == "tail" and float(prm.get("angle_max", 0.0)) < float(prm.get("angle_min", 0.0)):
+		errs.append("Tail：最大发射角度不能小于最小发射角度")
+	var assets: Dictionary = p.get("assets", {}) if p.get("assets", {}) is Dictionary else {}
+	if assets.has("texture"):
+		var rel := str(assets["texture"])
+		if not _local_asset_rel_safe(rel):
+			errs.append("饰品贴图路径不合法：%s" % rel)
+		else:
+			var ext := rel.get_extension().to_lower()
+			if not ["png", "jpg", "webp"].has(ext):
+				errs.append("饰品贴图只允许 PNG/JPG/WEBP")
+			var fp := PROJECTS.path_join(_project_dir).path_join(rel)
+			if not FileAccess.file_exists(fp):
+				errs.append("饰品贴图文件不存在：%s（请重新选择）" % rel)
+			elif _load_image_file(fp) == null:
+				errs.append("饰品贴图无法解码：%s" % rel)
+			else:
+				var img0 := _acc_texture_image(p)
+				if img0 == null:
+					errs.append("饰品贴图转换失败")
+		for k in assets.keys():
+			if str(k) != "texture":
+				errs.append("未知饰品素材槽：%s" % str(k))
+	var script := _acc_unlock_script(p)
+	var comp := _compile_local_script(script)
+	if not comp.is_empty():
+		errs.append("自动解锁脚本编译失败：" + comp)
+	var files := _build_accessory_files(p)
+	if files.is_empty():
+		errs.append("生成文件失败：请检查封面/ID/贴图（装扮类需要 cover.png）")
+
+
+func _validate_level_project(p: Dictionary, errs: Array) -> void:
+	var prm: Dictionary = p.get("params", {}) if p.get("params", {}) is Dictionary else {}
+	_v6_validate_params(prm, _level_param_defs(), "关卡·", errs)
+	if not errs.is_empty():
+		return
+	var opps := _level_opponents(p)
+	if opps.is_empty() or opps.size() > 6:
+		errs.append("关卡·对手阵容需要 1–6 名球员（逗号分隔，当前 %d 名）" % opps.size())
+	var opp_re := RegEx.new()
+	opp_re.compile("^[A-Za-z0-9_]+$")
+	for o in opps:
+		if opp_re.search(str(o.get("player_name", ""))) == null:
+			errs.append("关卡·对手球员名不合法：%s（只能用英文/数字/下划线）" % str(o.get("player_name", "")))
+	if opp_re.search(str(p.get("mod_id", ""))) == null:
+		errs.append("关卡内部 ID 只能英文/数字/下划线")
+	var rid := str(prm.get("accessory_reward", ""))
+	for raw in rid.split(",", false):
+		var rn := str(raw).strip_edges()
+		if not rn.is_empty() and opp_re.search(rn) == null:
+			errs.append("配饰奖励内部名不合法：%s" % rn)
+	var files := _build_level_files(p)
+	if files.is_empty():
+		errs.append("生成关卡文件失败：请检查封面/ID（关卡类需要 cover.png）")
+
+
+
+func _ai_new_project_accessory() -> void:
+	if _ai_busy:
+		return
+	if not is_instance_valid(_layer):
+		_open_main()
+	_new_accessory_project("dress")
+	_open_ai_assistant()
+
+
+func _ai_new_project_level() -> void:
+	if _ai_busy:
+		return
+	if not is_instance_valid(_layer):
+		_open_main()
+	_new_level_project()
+	_open_ai_assistant()
+
+
+func _ai_pick_accessory_project() -> void:
+	_close_modal()
+	_ai_new_project_accessory()
+
+
+func _ai_pick_level_project() -> void:
+	_close_modal()
+	_ai_new_project_level()
+
+
+func _ai_merge_typed_draft(current: Dictionary, proposed: Dictionary) -> Dictionary:
+	var typ := _bmm_type(current)
+	var d: Dictionary = current.duplicate(true)
+	var ignored: Array = []
+	var allowed: Array = ["display_name", "author", "version", "description", "readme", "params"]
+	if typ == "accessory":
+		allowed.append("kind")
+	var proposed_kind := str(proposed.get("kind", "")).strip_edges() if proposed.get("kind") is String else ""
+	var old_kind := str(current.get("kind", ""))
+	for k in proposed.keys():
+		var ks := str(k)
+		if not allowed.has(ks):
+			ignored.append(ks)
+			continue
+		var v = proposed[k]
+		if ks == "params":
+			if v is Dictionary:
+				var target_kind := proposed_kind if not proposed_kind.is_empty() else old_kind
+				var fields: Array = _level_param_defs() if typ == "level" else _acc_kind_def(target_kind).get("params", [])
+				var merged: Dictionary = {}
+				var cur_p: Dictionary = d.get("params", {}) if d.get("params", {}) is Dictionary else {}
+				for f in fields:
+					if not (f is Dictionary):
+						continue
+					var fk := str(f.get("key", ""))
+					if v.has(fk):
+						merged[fk] = v[fk]
+					elif typ == "level" or target_kind == old_kind:
+						if cur_p.has(fk):
+							merged[fk] = cur_p[fk]
+				d["params"] = merged
+			else:
+				ignored.append(ks)
+		elif ks == "kind":
+			if typ == "accessory" and v is String:
+				d["kind"] = str(v).strip_edges()
+			else:
+				ignored.append(ks)
+		elif v is Dictionary or v is Array:
+			d[ks] = v.duplicate(true)
+		else:
+			d[ks] = v
+	d["type"] = typ
+	d["mod_id"] = str(current.get("mod_id", ""))
+	for k in ["assets", "cover", "uploaded_repo", "installed", "exported", "exported_repo", "created_at", "updated_at"]:
+		if current.has(k):
+			d[k] = current[k]
+	if typ == "accessory":
+		_normalize_accessory_project(d)
+	else:
+		_normalize_level_project(d)
+	var raw_errs: Array = _validate_project(d)
+	var errs: Array = []
+	var cover_missing := false
+	for e in raw_errs:
+		if str(e).contains("封面"):
+			cover_missing = true
+		else:
+			errs.append(e)
+	return {"draft": d, "errors": _dedupe_errs(errs), "cover_missing": cover_missing, "warnings": [], "ignored": ignored}
+
+
+func _ai_summarize_typed_draft(current: Dictionary, draft: Dictionary) -> String:
+	var lines: Array = []
+	var labels := {"display_name": "显示名", "author": "作者", "version": "版本", "description": "简介"}
+	for k in ["display_name", "author", "version", "description"]:
+		if str(current.get(k, "")) != str(draft.get(k, "")):
+			lines.append("%s：%s → %s" % [labels.get(k, k), _local_short_val(current.get(k, "")), _local_short_val(draft.get(k, ""))])
+	var typ := _bmm_type(draft)
+	var fields: Array = []
+	if typ == "accessory":
+		var old_kd := _acc_kind_def(str(current.get("kind", "")))
+		var new_kd := _acc_kind_def(str(draft.get("kind", "")))
+		if str(current.get("kind", "")) != str(draft.get("kind", "")):
+			lines.append("饰品种类：%s → %s" % [str(old_kd.get("name", current.get("kind", ""))), str(new_kd.get("name", draft.get("kind", "")))])
+		fields = new_kd.get("params", [])
+	else:
+		fields = _level_param_defs()
+	var old_p: Dictionary = current.get("params", {}) if current.get("params", {}) is Dictionary else {}
+	var new_p: Dictionary = draft.get("params", {}) if draft.get("params", {}) is Dictionary else {}
+	for f in fields:
+		if not (f is Dictionary):
+			continue
+		var k2 := str(f.get("key", ""))
+		var ov = old_p.get(k2, "")
+		var nv = new_p.get(k2, "")
+		if str(ov) != str(nv):
+			if typ == "level" or str(current.get("kind", "")) == str(draft.get("kind", "")):
+				lines.append("%s：%s → %s" % [str(f.get("label", k2)), _local_short_val(ov), _local_short_val(nv)])
+			else:
+				lines.append("%s：%s（新种类参数）" % [str(f.get("label", k2)), _local_short_val(nv)])
+	if str(current.get("readme", "")) != str(draft.get("readme", "")):
+		lines.append("README：已更新" if not str(draft.get("readme", "")).strip_edges().is_empty() else "README：已清空（将用自动模板）")
+	if typ == "accessory":
+		lines.append("纹理：%s（程序化样式/已附加贴图；生成 .res 贴图资源）+ 自动解锁脚本" % ("使用已附加的自定义贴图" if draft.get("assets", {}) is Dictionary and not draft["assets"].is_empty() else "按参数程序化生成"))
+	else:
+		lines.append("生成资源：Level/Levels/%s.json（BaseLevel 数据驱动关卡）" % str(draft.get("mod_id", "")))
+	if lines.is_empty():
+		lines.append("（草稿与当前项目相同，没有检测到字段变化）")
+	return "\n".join(lines)
+
+
+func _ai_accessory_system_prompt() -> String:
+	var p: Array = []
+	p.append("你是《赛博排球》模组工坊 BetterModMaker v6.0 的 AI 助手，当前项目是 **装扮/饰品（accessory）Mod**：制作游戏里可装备的新饰品——Dress 贴图挂件/头饰/光环、Tail 粒子尾迹、LineTail 飘带拖尾。用中文交流，直接、简洁、诚实。")
+	p.append("【输出协议】只输出一个合法 JSON：{\"action\":\"ask\"或\"propose\",\"reply\":\"中文回复\",\"notes\":\"可选说明/风险\",\"project\":{...仅 propose}}。不要 markdown 围栏或额外文字。")
+	p.append("【当前项目】type=accessory 固定，mod_id 固定为「" + str(_project.get("mod_id", "")) + "」不可改；kind 为 dress/tail/linetail 之一；可修改字段：display_name、author、version、description、readme、kind、params。不能改 assets/封面/mod_id/type；贴图由玩家在编辑器「选择贴图…」附加；没有封面不用生成封面。")
+	p.append("- params 可以只给要改的键，工坊会合并到当前值/新种类默认值；换 kind 时请同时给出新种类的完整 params（至少给出想改的值，其余会取默认）。")
+	p.append("- 未附自定义贴图时用程序化 style/color 生成真实纹理；所以即使玩家不提供图片也能做出成品。玩家有图片时提醒他附加；AI 不生成二进制图片。")
+	p.append("【饰品种类与参数目录（只能使用这些键与范围）】")
+	for d in _acc_kind_defs():
+		p.append("■ kind=" + str(d.get("id", "")) + " ｜ " + str(d.get("name", "")) + " ｜ " + str(d.get("desc", "")))
+		for f in d.get("params", []):
+			var line := "  - " + str(f.get("key", "")) + "（" + str(f.get("kind", "str")) + "，默认=" + str(f.get("default", "")) + "）" + str(f.get("label", ""))
+			if f.get("min") != null or f.get("max") != null:
+				line += " 范围[" + str(f.get("min")) + "," + str(f.get("max")) + "]"
+			if not _local_option_values(f).is_empty():
+				line += " 可选=" + str(_local_option_values(f))
+			if not str(f.get("hint", "")).is_empty():
+				line += "；" + str(f.get("hint", ""))
+			p.append(line)
+	p.append("【需求→kind 选择】头饰/光环/眼饰/徽章/贴图挂件 → dress；星屑/光尘/爱心/气泡跟随粒子 → tail；飘带/光带/尾焰拖尾 → linetail。想要一个角色模型换皮/整套动作帧/球皮肤不在这里做（当前稳定类型未提供；可先做挂件/尾迹，或让玩家走后续皮肤路线）。")
+	p.append("【示例】{\"action\":\"propose\",\"reply\":\"给你做一个青蓝色霓虹光环头饰，带柔和发光。\",\"project\":{\"display_name\":\"霓虹光环\",\"kind\":\"dress\",\"params\":{\"style\":\"halo\",\"color\":\"#56e8ff\",\"base_size\":0.5,\"sprite_offset_y\":-135}}}")
+	p.append("又例：{\"action\":\"propose\",\"reply\":\"换成星屑拖尾，粉紫色、移动时飘散。\",\"project\":{\"kind\":\"tail\",\"params\":{\"style\":\"star\",\"color\":\"#ff9bea\",\"amount\":32,\"life_time\":0.9,\"emit_on_move\":true}}}")
+	p.append("【限制】只做客户端本机可见的饰品外观/粒子；不改碰撞、判定、数值、技能；不读取文件/网络/账号，不写 GDScript，不复制其他玩家 mod；联机时其他玩家是否可见取决于对方是否也装本 mod。超出范围用 action=ask 说明并给替代。草稿会经参数校验与编译检查；失败会回喂错误，只输出修正后的完整 JSON。")
+	return "\n".join(p)
+
+
+func _ai_level_system_prompt() -> String:
+	var p: Array = []
+	p.append("你是《赛博排球》模组工坊 BetterModMaker v6.0 的 AI 助手，当前项目是 **关卡/挑战（level）Mod**：用数据驱动生成一个新的本地离线挑战关卡，出现在游戏闯关关卡列表（排在内置之后）。用中文交流，直接、简洁、诚实。")
+	p.append("【输出协议】只输出一个合法 JSON：{\"action\":\"ask\"或\"propose\",\"reply\":\"中文回复\",\"notes\":\"可选说明/风险\",\"project\":{...仅 propose}}。不要 markdown 围栏或额外文字。")
+	p.append("【当前项目】type=level、kind=custom_stage 固定，mod_id 固定为「" + str(_project.get("mod_id", "")) + "」不可改；可修改字段：display_name、author、version、description、readme、params。不能改封面/assets/mod_id/type。没有封面不用生成封面。")
+	p.append("- params 可只给要改的键，工坊合并当前值/默认值。关卡按钮显示 resource_name=mod_id（英文/数字/下划线），display_name/README 用于说明。")
+	p.append("【关卡参数目录（只能使用这些键）】")
+	for f in _level_param_defs():
+		var line := "- " + str(f.get("key", "")) + "（" + str(f.get("kind", "str")) + "，默认=" + str(f.get("default", "")) + "）" + str(f.get("label", ""))
+		if f.get("min") != null or f.get("max") != null:
+			line += " 范围[" + str(f.get("min")) + "," + str(f.get("max")) + "]"
+		if not _local_option_values(f).is_empty():
+			line += " 可选=" + str(_local_option_values(f))
+		if not str(f.get("hint", "")).is_empty():
+			line += "；" + str(f.get("hint", ""))
+		p.append(line)
+	p.append("【对手说明】opponents 每项 `球员名[:等级]`，逗号分隔 1–6 人；可用原版 SecondAtker（二传）/SubAtker（副攻）/MainAtker（主攻）或已装角色 Mod 的 mod_id。等级1–5 会把该对手所有等级项设为该值；不写等级则全1。max_player_count 应 ≥ 对手数量。accessory_reward 可选，填内置或已装配饰内部名（如 black_cap、crown、star_tail），留空最安全。")
+	p.append("【边界】这是数据驱动的 BaseLevel 资源（对手/等级/目标分/总胜局/难度颜色/奖励），使用游戏现有地图场景与规则；不能新建地图几何/美术/剧情/自定义 MapScript，不改联机房间/服务器规则。玩家要新地图场景/剧情脚本/新玩法代码时，action=ask 诚实说明当前关卡类型只支持数据配置，可给现有参数内的替代。")
+	p.append("【示例】{\"action\":\"propose\",\"reply\":\"我给你配置一个橙色的三局两胜挑战关：每局先到 15 分且净胜 2 分，对手是 2 级二传/副攻/主攻。\",\"project\":{\"display_name\":\"橙焰试炼\",\"description\":\"15分快节奏 BO3 挑战关\",\"params\":{\"target_score\":15,\"total_target_score\":2,\"difficulty\":\"1\",\"index\":100,\"opponents\":\"SecondAtker:2,SubAtker:2,MainAtker:2\",\"max_player_count\":3,\"accessory_reward\":\"black_cap\"}}}")
+	p.append("草稿经参数/JSON校验；失败会回喂错误，只输出修正后的完整 JSON。")
+	return "\n".join(p)
+
+
+func _ai_draft_preview_title(d: Dictionary) -> String:
+	var t := _bmm_type(d)
+	if t == "accessory":
+		return "将生成的饰品资源 / 解锁脚本预览（应用前请过目）"
+	if t == "level":
+		return "将生成的关卡 JSON 预览（应用前请过目）"
+	if t == "local":
+		return "本地扩展脚本预览（AI 生成，应用前请过目）" if bool(d.get("advanced", false)) else "本地扩展脚本预览（由模板自动生成）"
+	return "动作脚本预览（AI 生成，应用前请过目）" if bool(d.get("advanced", false)) else "动作脚本预览（由积木自动生成）"
+
+
+func _ai_draft_preview_text(d: Dictionary) -> String:
+	var t := _bmm_type(d)
+	if t == "accessory":
+		return "// Accessory/Configs/" + str(d.get("mod_id", "")) + ".saving\n" + JSON.stringify(_acc_saving_config(d), "\t") + "\n\n// " + str(d.get("mod_id", "")) + ".gd\n" + _acc_unlock_script(d)
+	if t == "level":
+		return "// Level/Levels/" + str(d.get("mod_id", "")) + ".json\n" + JSON.stringify(_level_json_dict(d), "\t")
+	return str(d.get("script", ""))
