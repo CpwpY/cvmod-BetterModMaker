@@ -1,8 +1,8 @@
 {
     "mod_name": "BetterModMaker",
     "display_name": "模组工坊",
-    "version": "5.0.0",
+    "version": "6.0.0",
     "author": "CPY",
-    "description": "模组工坊（BetterModMaker）5.0.0——《赛博排球》0.70+ 游戏内通用本地 Mod 工坊。①球员 Mod：Scratch 式积木画布 + 第一性原理原语层（原生动作/AI 钩子/列表/对象/自定义函数/视觉音频/带参数与回调的自定义效果）+ 进阶 ActionNode 脚本。②本地扩展 Mod：聊天面板增强（官方 chat 配置）、自定义快捷短语、霓虹/图片背景、屏幕标语 HUD、本地背景音乐（OGG/MP3/WAV 或 8-bit 合成旋律）、离线目标分规则、通用本地 GDScript 工具；全部纯本机、无需服务器、无需联机同步。③BYOK AI 助手：默认 DeepSeek，兼容 OpenAI/OpenRouter/任意 OpenAI 兼容接口；填自己的 API key，用中文对话生成/修改任意支持类型的 Mod 草稿（内置模板参数或完整本地脚本），自动校验+编译检查+失败自动修复，先预览再应用、可撤销。④统一链路：上传封面、校验、安装/导出 zip、GitHub 一键上架/下架。API key 只存本机，不进提示词/导出包/上架仓库/日志；不设 token 上限，费用由你的模型商按量计；AI 不会自动上架。边界：不做服务器/房主权威规则、联机全端同步、语音/麦克风、回放格式改写、深度训练 AI；进阶脚本是编译+静态检查而非沙箱，详见 README。",
+    "description": "模组工坊（BetterModMaker）6.0.0——《赛博排球》0.70+ 类型化本地 Mod 工坊。按真实 Mod 类型组织：①球员/角色（积木/原语/ActionNode）；②装扮/饰品（新增 Dress 贴图挂件/头饰/光环、Tail 粒子尾迹、LineTail 飘带拖尾；可自定义贴图或程序化纹样，生成 AccessoryConfig + 可 load 的 .res 贴图 + 自动解锁，进游戏配饰栏）；③关卡/挑战（数据驱动 BaseLevel：对手阵容/等级、目标分、BO 局数、难度颜色、通关奖励，安装后在闯关关卡列表出现）；④本地工具/脚本（保留 v5 的聊天面板、快捷短语、背景、HUD、本地音乐、离线目标分、自定义 GDScript）。内接 BYOK AI 按当前类型注入资源规范/API/示例生成草稿，校验/预览/应用/撤销；统一安装、导出、GitHub 一键上架/下架。只做客户端本地、无需服务器；不做服务器规则/联机全端同步、整套角色模型换皮/新地图几何/语音/回放改写/训练 AI（详见 README 路线图）。",
     "aux_script": "BetterModMaker.gd"
 }
