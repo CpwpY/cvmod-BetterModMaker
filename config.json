@@ -1,8 +1,8 @@
 {
     "mod_name": "BetterModMaker",
     "display_name": "模组工坊",
-    "version": "4.2.0",
+    "version": "5.0.0",
     "author": "CPY",
-    "description": "模组工坊（BetterModMaker）——《赛博排球》0.70+ 游戏内 mod 制作工具：Scratch 式积木画布 + 第一性原理原语层（原生动作/AI 钩子/列表/自定义函数/视觉与音频/带参数与回调的自定义效果）。4.2 新增 AI 助手（BYOK）：设置 → Mod → 模组工坊 →「AI 对话做 Mod」或编辑器「AI 助手」；填自己的 API key（默认 DeepSeek，兼容 OpenAI/OpenRouter 及任意 OpenAI 兼容接口），用中文对话生成/修改球员 Mod 草稿——积木和进阶 GDScript 都支持；自动校验+编译检查+失败自动修复；先预览草稿/脚本，点「应用到编辑器」，可撤销；再按原有流程上传封面、校验、安装/导出、GitHub 一键上架/下架。API key 只存本机，不进提示词/导出包/上架仓库/日志；不设 token 上限，费用由你的模型商按量计；AI 不会自动上架。",
+    "description": "模组工坊（BetterModMaker）5.0.0——《赛博排球》0.70+ 游戏内通用本地 Mod 工坊。①球员 Mod：Scratch 式积木画布 + 第一性原理原语层（原生动作/AI 钩子/列表/对象/自定义函数/视觉音频/带参数与回调的自定义效果）+ 进阶 ActionNode 脚本。②本地扩展 Mod：聊天面板增强（官方 chat 配置）、自定义快捷短语、霓虹/图片背景、屏幕标语 HUD、本地背景音乐（OGG/MP3/WAV 或 8-bit 合成旋律）、离线目标分规则、通用本地 GDScript 工具；全部纯本机、无需服务器、无需联机同步。③BYOK AI 助手：默认 DeepSeek，兼容 OpenAI/OpenRouter/任意 OpenAI 兼容接口；填自己的 API key，用中文对话生成/修改任意支持类型的 Mod 草稿（内置模板参数或完整本地脚本），自动校验+编译检查+失败自动修复，先预览再应用、可撤销。④统一链路：上传封面、校验、安装/导出 zip、GitHub 一键上架/下架。API key 只存本机，不进提示词/导出包/上架仓库/日志；不设 token 上限，费用由你的模型商按量计；AI 不会自动上架。边界：不做服务器/房主权威规则、联机全端同步、语音/麦克风、回放格式改写、深度训练 AI；进阶脚本是编译+静态检查而非沙箱，详见 README。",
     "aux_script": "BetterModMaker.gd"
 }
