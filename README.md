@@ -1,18 +1,71 @@
-# 模组工坊（BetterModMaker）v5.0.0
+# 模组工坊（BetterModMaker）v6.0.0
 
-《赛博排球》游戏内的**通用本地 Mod 工坊**：既能做球员 Mod，也能做聊天、快捷短语、背景、界面 HUD、本地音乐、离线目标分规则与任意单机本地 GDScript 工具。全部**纯本机、单机、无需服务器**；内接 BYOK AI 助手（默认 DeepSeek，兼容 OpenAI / OpenRouter / 任意 OpenAI 兼容接口），用中文对话生成草稿，校验、编译、预览后由你确认应用。
+《赛博排球》游戏内的**类型化本地 Mod 工坊**：从游戏实际资源加载器出发，按 Mod 类型制作——球员/角色、**装扮/饰品（新增饰品/粒子尾迹/飘带）**、**关卡/挑战（新增可玩关卡）**、本地工具/脚本。全部**纯本机、单机、无需服务器**；内接 BYOK AI，按当前类型的 API/资源规范生成草稿，校验、预览后由你确认应用。
 
 - 入口：**设置 → Mod → 「模组工坊（BetterModMaker）」**
 - 作者：CPY
-- 版本：**5.0.0**（2026-12-22）
-- 适配：赛博排球 0.70+；本版在 **0.72.10（Godot 4.6）隔离环境**完成实测（详见文末“验证记录”）
+- 版本：**6.0.0**（2026-12-22）
+- 适配：赛博排球 0.70+；本版在 **0.72.10（Godot 4.6）隔离环境**实测（装扮/关卡/AI/生成/安装/运行）
 - 只做本机单机可用的 Mod；不做服务器端/联机同步 Mod。
 
-> 4.2 及更早的“AI 只做球员”已成为历史；v5.0 起 AI 与导出/安装/上架同时覆盖**球员**与**通用本地扩展**。4.0–4.2 的球员功能、模板和旧项目仍兼容保留。
+> v6.0 方向修正：不再把已有 mod 换个皮当新类型。v5 的 7 个模板保留为“本地工具/脚本”类但不再是主卖点；主能力改为真正新增游戏对象的**装扮/饰品**与**关卡/挑战**。4.x 球员功能与旧项目保留兼容。
 
 ---
 
-## 一、v5.0 新增：从“只能做角色”到通用本地 Mod 工坊
+## 〇、v6.0 类型地图与新增真实类型
+
+### 1. 本地 Mod 类型地图（0.72.10 源码依据）
+
+| 类型 | 游戏内部可改对象/加载约定（0.72.10） | 深度 | v6.0 状态 |
+|---|---|---|---|
+| 球员/角色 | `PlayerConfig`（`Player/Configs/*.json`）+ `ActionNode`（`Player/Actions/*.gd`） | 配置+脚本行为 | 已支持（原有） |
+| **装扮/饰品/特效尾迹** | `AccessoryConfig` 扫描 mod 根 `Accessory/Configs/*.saving`（JSON）；`Accessory` 用内置 Dress/Tail/LineTail 脚本实例化，贴图由 `load()` 读取；`UnlockedAccessory`/`AccessoryNode` 管解锁与装备 | 新资源+新贴图+粒子/线带行为 | **v6.0 新增，已实测** |
+| **关卡/挑战** | `BaseLevel.get_all_levels()` 扫描 mod 根 `Level/Levels/*.json`；可选 `Level/Scripts/<name>.gd`（MapScript） | 新关卡数据（队伍/等级/目标/奖励） | **v6.0 新增数据驱动关卡，已实测**；自定义地图场景/关卡脚本未交付 |
+| 本地工具/脚本 | 官方 ModLoader `aux_script`、`keybinds`、`chat` 与运行期 UI/音频/规则 | 脚本行为/参数 | v5 的 7 个保留（见后文） |
+| 整身角色皮肤/球皮肤 | 运行期替换 Player/Ball 贴图、动画帧/Atlas、描边（需按骨架/动作帧逐项绑定） | 深层资源替换 | 路线图；v6 用“饰品/贴图挂件”而不是假模型替代 |
+| 地图几何/场景美术/新动作/Buff | `BaseMap`/场景资源/`ActionNode`/Buff 等 | 深层脚本+资源 | 部分经球员脚本/地图数据间接支持；独立地图/新 Buff 类型路线图 |
+| UI主题/全局字体、回放增强、训练AI、语音 | 各对应系统 | 深层工具 | 路线图；不在 v6 冒充已支持 |
+
+边界：只做客户端本地可见/本地可玩的内容；服务器权威规则、联机全端同步、在线语音等不做。装扮在联机时是否被其他玩家看到取决于对方是否也装同 mod/游戏同步；关卡只在本地离线关卡列表出现。
+
+### 2. 装扮/饰品类型（`type="accessory"`，三种真实游戏饰品机制）
+
+| kind | 游戏类型/脚本 | 能做什么 | 关键参数 |
+|---|---|---|---|
+| `dress` | `AccessoryConfig.Type.Dress=0` → `accessory_dress.gd` | 新增跟随球员的贴图挂件：头饰、光环、眼饰、徽章；支持单图/帧动画图集 | `style`（未附贴图时程序化：halo 光环/star 星芒/heart 爱心/emblem 菱形徽章）、`color`、`need_player_color`、`base_size`、`offset_x/y`、`sprite_offset_x/y`、`flip_h`、`z_index`、`h_frames/v_frames/fps`、`alpha` |
+| `tail` | `AccessoryConfig.Type.Tail=2` → `accessory_tail.gd` + `GPUParticles2D` | 新增粒子尾迹/披风：星屑、光尘、爱心、气泡 | `style`（glow/star/heart/bubble）、`color`、`base_size`、`amount`、`life_time`、`x_range/y_range`、`scale_min/max`、`angle_min/max`、`emit_on_move`、`offset_x/y`、`z_index` |
+| `linetail` | `AccessoryConfig.Type.LineTail=3` → `accessory_linetail.gd` + `Line2D` | 新增飘带/光带拖尾：可调长度、粗细、跟随、弯曲、重力摆动、抖动 | `style`（ribbon/comet/spectrum）、`color`、`base_size`、`width`、`tail_length`、`segment_length`、`follow_speed`、`curve_strength`、`gravity_effect`、`shake_offset/speed`、`default_pos_x/y`、`offset_x/y`、`z_index` |
+
+- 每个饰品导出：`Accessory/Configs/<id>.saving`（AccessoryConfig JSON）、`Accessory/Textures/<id>.res`（贴图资源）、`<id>.gd`（自动解锁/卸载清理）、`config.json`/README/CHANGELOG/cover。
+- **关键实测发现**：游戏 `Accessory` 用 `load(texture_path)`；把 PNG 放 `user://mods/...` 直接 `load()` 会报 `No loader found for resource`。因此工坊在打包时把“自定义贴图或程序化纹样”缩到 ≤512px 并用 `ResourceSaver` 转成 ImageTexture `.res`，再把 `texture_path` 指向 `user://mods/<mod_id>/Accessory/Textures/<id>.res`——实测 `load()`/`AccessoryConfig.instantiate()` 能拿到真实纹理。素材可选：不附加图片时用 style/color 生成程序化纹理；附加 PNG/JPG/WEBP 时用你的图片（会乘颜色参数，保留原色填 `#ffffff`）。
+- **自动解锁**：游戏配饰界面只显示 `UnlockedAccessory` 列表；生成的解锁脚本在 `apply()` 调 `UnlockedAccessory.unlock_accessory(<id>)`，`uninstall()` 尝试从已解锁与保存配饰中移除。安装重启后即出现在游戏配饰/装扮界面，不必刷关解锁。
+- **预览**：编辑器显示纹理/程序化贴图预览 + 将生成的 `.saving` 与解锁脚本只读预览；AI 草稿卡片同样预览将生成的 JSON/脚本。预览仅展示纹理，不模拟复杂粒子/飘带/游戏内最终位置，以游戏内为准。
+- **不做**：整身角色贴图/球皮肤替换、3D 新模型、自定义新饰品脚本；联机只保证本机可见。
+
+### 3. 关卡/挑战类型（`type="level"`，BaseLevel 数据驱动）
+
+- 导出 `Level/Levels/<mod_id>.json` + config/README/CHANGELOG/cover。安装重启后 `BaseLevel.get_all_levels()` 自动扫描，在内置关卡之后出现（按 `index` 排序）。
+- 参数：`target_score`（3–99，默认15）、`total_target_score`（总胜局数，2=BO3）、`difficulty`（-1红/0白/1橙/2天蓝）、`index`（默认100）、`opponents`（逗号分隔 `球员名[:等级1–5]`，1–6人；原版 SecondAtker/SubAtker/MainAtker 或已装角色 mod 的 mod_id）、`max_player_count`、`accessory_reward`（内置或已装配饰内部名，可空）。
+- 编辑器实时预览将生成的 JSON；AI 提示词注入 BaseLevel 字段/对手规则/示例。**实测**：安装后 `BaseLevel.get_all_levels()` 总数 21→22 且找到 `MyCustomStage`，字段正确（index=100,target=15,BO3,difficulty=1,team三原版等级由参数生成）。
+- **不做 / 边界**：只新增关卡数据条目，使用游戏现有地图场景/规则；不是新地图几何/美术场景，不含自定义 `MapScript`/剧情事件，不改变联机房间/服务器规则。关卡按钮显示内部 resource_name(=mod_id)；`difficulty` 目前用于关卡列表颜色/观感。自定义地图/脚本关卡列后续路线。
+
+### 4. 类型化架构与 AI
+
+- 项目 `type`：`player` / `accessory` / `level` / `local`（导入上架 `import` 保留）。首页新增「＋ 新建装扮饰品」「＋ 新建关卡挑战」「＋ 新建本地工具」；`AI 对话做 Mod` 先选四类类型，编辑器头部显示当前类型。
+- 每种类型有独立 `kind/模板参数 → 资源生成 → 校验 → 预览 → 应用/撤销 → 导出/安装/上架` 路径；共享 BMM 的封面、README、快照、校验修复、发布链路。旧球员积木、v5 本地工具、导入上架保持。
+- AI 提示词按 `type` 分流：球员注入 ActionNode/积木能力；`accessory` 注入三种饰品机制、程序化样式/贴图/自动解锁与范围边界；`level` 注入 BaseLevel 参数/对手名单/限制；`local` 注入 v5 模板/本地 GDScript API。`project` 字段按类型白名单合并，`params` 可局部更新，错误回喂修复，草稿卡片预览将生成的资源/脚本，应用前保存快照可撤销。AI 不生成二进制贴图，不自动上架。
+
+### 5. v6.0 实测记录（隔离环境 0.72.10 / Godot 4.6）
+
+- 装扮：`MyHaloCharm`（dress 程序化光环）、`MyStarTrail`（tail，附 PNG 自定义贴图验证转换）、`MyRibbonTail`（linetail 程序化丝带）逐一生成→校验 0 错→安装→导出；二次启动 `AccessoryConfig.get_all_configs()` 三个均 `cfg=true`、`load(.res)=true`、`instantiate()=true`、`has_tex=true`、类型分别 0/2/3、`UnlockedAccessory.is_unlocked=true` 且在已解锁配置表。→ 实际进游戏配饰栏/装备到球员的最终视觉位置仍需按你的美术微调 offset；`AccessoryConfig.instantiate()` 与游戏内置 `AccessoryNode.add_accessory` 使用同一路径。
+- 关卡：`MyCustomStage` 生成/校验/安装/导出；二次启动 `BaseLevel.get_all_levels()` 找到且字段正确（见上）。
+- AI mock 实测：选择装扮类型→提示词含 dress/tail/linetail 目录与限制→提议 `dress halo` 草稿通过、预览含 AccessoryConfig JSON→应用→build files 正确；再要求改 `tail` 星屑→kind/参数切换、校验通过并应用；新建关卡→提示词含 BaseLevel/边界→草稿通过并应用→生成 Level JSON。请求无 max_tokens、key 未触碰。
+- 反例校验：饰品非法颜色 `red`、base_size 99 超限被拒；关卡 target_score=2 被拒。旧 v5 球员/本地工具路径未删，平台回归由既有测试覆盖；本轮未逐项重跑全部旧模导致兼容结论以静态+保留代码为准。
+- 仍待验证：真实线上模型生成质量；实际游戏内配饰 UI 勾选/多饰品叠加的观感；附件 JPG/WEBP 饰品解码仅按 PNG 实测类推（PNG已实测）；关卡实际 `start()` 完整通关/奖励发放未逐项实测（加载与字段已实测）；Android 真机未测。
+
+---
+
+## 一、v5.0 保留：本地工具/脚本（历史里程碑，非 v6 主卖点）
 
 ### 1. 一次新建，两类项目
 
@@ -201,8 +254,8 @@
 |---|---|
 | 名称 | 模组工坊（BetterModMaker） |
 | 作者 | CPY |
-| 版本 | **5.0.0**（通用本地 Mod 工坊：球员 + 7 类本地扩展 + 多类型 AI） |
+| 版本 | **6.0.0**（类型化本地 Mod 工坊：球员 + 装扮/饰品 + 关卡/挑战 + 本地工具） |
 | 日期 | 2026-12-22 |
-| 适配 | 赛博排球 0.70+（5.0.0 于 0.72.10 / Godot 4.6 隔离实测；4.2 曾于 0.72.3 实测） |
+| 适配 | 赛博排球 0.70+（6.0.0 于 0.72.10 / Godot 4.6 隔离实测；5.0/4.2 历史见上） |
 
 > 历史版本（4.2 BYOK AI 球员助手、4.1 原语/六类自由度、4.0 积木画布/模板原语层、4.0.1 GitHub 登录修复、4.0.2 C 形块/挂载修复、4.0.3 README 编辑/下架）的功能已在 5.0.0 保留并纳入回归；上述验证记录未逐项重跑的历史项目仍以原说明和实际测试为准。
