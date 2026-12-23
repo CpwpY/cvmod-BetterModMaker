@@ -1,8 +1,8 @@
 {
     "mod_name": "BetterModMaker",
     "display_name": "模组工坊",
-    "version": "6.0.0",
+    "version": "6.1.0",
     "author": "CPY",
-    "description": "模组工坊（BetterModMaker）6.0.0——《赛博排球》0.70+ 类型化本地 Mod 工坊。按真实 Mod 类型组织：①球员/角色（积木/原语/ActionNode）；②装扮/饰品（新增 Dress 贴图挂件/头饰/光环、Tail 粒子尾迹、LineTail 飘带拖尾；可自定义贴图或程序化纹样，生成 AccessoryConfig + 可 load 的 .res 贴图 + 自动解锁，进游戏配饰栏）；③关卡/挑战（数据驱动 BaseLevel：对手阵容/等级、目标分、BO 局数、难度颜色、通关奖励，安装后在闯关关卡列表出现）；④本地工具/脚本（保留 v5 的聊天面板、快捷短语、背景、HUD、本地音乐、离线目标分、自定义 GDScript）。内接 BYOK AI 按当前类型注入资源规范/API/示例生成草稿，校验/预览/应用/撤销；统一安装、导出、GitHub 一键上架/下架。只做客户端本地、无需服务器；不做服务器规则/联机全端同步、整套角色模型换皮/新地图几何/语音/回放改写/训练 AI（详见 README 路线图）。",
+    "description": "模组工坊（BetterModMaker）6.1.0——仅适配《赛博排球》0.73.0 的类型化本地 Mod 工坊（不再兼容旧版）。保留四类：①球员/角色（积木/原语/ActionNode；配置写入 0.73 新 PlayerConfig.description，说明显示在角色卡片；新增原生动作 atk_force 单机无视后排规则、dash_jump；默认 atk 仍走 atk_rpc 遵守 0.73 后排规则）；②装扮/饰品（Dress/Tail/LineTail，贴图 .res；0.73 Ace 键四语言本地化+自动解锁）；③关卡/挑战（BaseLevel；0.73 LevelName 键本地化，自动辅助脚本离线同步 MatchSettings regular/final_set_score 到关卡目标分，跨小局不被默认25覆盖，离开恢复，不改联机设置）；④本地工具/脚本（聊天/快捷短语/背景/HUD/音乐/自定义脚本保留；离线目标分规则迁移到 0.73 MatchSettings API）。BYOK AI 按类型注入 0.73 资源规范与规则边界；校验/预览/应用/撤销；安装、导出、一键上架。只做客户端本地；不做服务器/联机同步/新地图场景/语音/回放改写/训练AI。",
     "aux_script": "BetterModMaker.gd"
 }
