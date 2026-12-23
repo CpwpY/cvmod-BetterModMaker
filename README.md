@@ -1,18 +1,47 @@
-# 模组工坊（BetterModMaker）v6.0.0
+# 模组工坊（BetterModMaker）v6.1.0（仅适配 0.73.0）
 
 《赛博排球》游戏内的**类型化本地 Mod 工坊**：从游戏实际资源加载器出发，按 Mod 类型制作——球员/角色、**装扮/饰品（新增饰品/粒子尾迹/飘带）**、**关卡/挑战（新增可玩关卡）**、本地工具/脚本。全部**纯本机、单机、无需服务器**；内接 BYOK AI，按当前类型的 API/资源规范生成草稿，校验、预览后由你确认应用。
 
 - 入口：**设置 → Mod → 「模组工坊（BetterModMaker）」**
 - 作者：CPY
-- 版本：**6.0.0**（2026-12-22）
-- 适配：赛博排球 0.70+；本版在 **0.72.10（Godot 4.6）隔离环境**实测（装扮/关卡/AI/生成/安装/运行）
+- 版本：**6.1.0**（2026-12-23）
+- 适配：**仅赛博排球 0.73.0**（不做旧版兼容）；本版在**真实 Steam 0.73.0**（Godot 4.6，D 盘隔离 appdata）实测
 - 只做本机单机可用的 Mod；不做服务器端/联机同步 Mod。
 
 > v6.0 方向修正：不再把已有 mod 换个皮当新类型。v5 的 7 个模板保留为“本地工具/脚本”类但不再是主卖点；主能力改为真正新增游戏对象的**装扮/饰品**与**关卡/挑战**。4.x 球员功能与旧项目保留兼容。
 
 ---
 
-## 〇、v6.0 类型地图与新增真实类型
+## 零、v6.1.0：0.73.0 适配（当前版本，仅此版）
+
+> 用户拍板只适配 0.73.0、不做旧版兼容。旧 v6.0.0 源码/发布包备份在 `mods/_archive/BetterModMaker_6.0.0_pre_0.73_20261223/`。功能集合与默认行为保持 v6.0；以下是对齐 0.73 源码变化的必要改动。
+
+1. **角色/物品本地化与说明**
+   - `Unit/Player/player_config.gd:12` 新增 `@export_multiline var description`，0.73 `CardControl._player_description()` 优先显示它（非空），否则查 `PlayerDesc<player_name>` 翻译键。BMM 生成的 `Player/Configs/<id>.json` 现写入 `description = 项目简介`（仍由 `display_name` 显示自定义名）；实测装后角色卡配置可读到说明 114 字。道具/配饰名仍走游戏 `tr` 键。
+   - 装扮：0.73 `OneAccessoryButton.display_name` 仍为 `tr("Ace"+value)`。v6.0 直接把中文显示名写进 `AccessoryConfig.display_name` 会显示成 `Ace霓虹光环`。v6.1 配置 `display_name` 改存内部 ID（`mod_id`），由生成的 `<id>.gd` 在 `apply` 时给 `Ace<id>` 注册 en/zh_CN/zh_TW/ja 四语言译文（内容=项目显示名）；`uninstall/reset` 移除。实测 0.73 运行时 `TranslationServer.translate("AceMyHaloCharm")="我的光环挂件"`，界面接到的就是该译文，不再带前缀。
+   - 关卡：0.73 `BaseLevel.get_display_name()` 查 `LevelName_<resource_name>`。v6.1 关卡现在同时导出辅助脚本 `<id>.gd`（`aux_script`），`apply` 注册 `LevelName_<mod_id>` 四语言译文为项目显示名；实测 `Tr` 返回「我的挑战关卡」。游戏 `BaseLevel` 数据格式其余不变（自动从 21 个内置变 22 条并找到 `MyCustomStage`）。
+2. **0.73 MatchSettings / 目标分对齐（重点）**
+   - 0.73 新增 `Game.match_settings`（`Game/MatchSettings.gd`）；`Game.on_set_score_recorded()` → `apply_match_settings_to_map()` 在每局得分后按 `current_set_target_score()`（regular/final_set_score）重写 `map.singal_target_score`。v6.0 只写 `map.singal_target_score` 的关卡/规则会在下一局被默认 25 覆盖。
+   - **关卡辅助脚本**：仅当 `LevelManager.cur_level.resource_name == 本关 id` 且离线（非联机、非房间）时，临时把 `regular_set_score` 与 `final_set_score` 同步为本关 `target_score`（用官方 `Game.request_match_settings`，保留场地/网高/球大小/后排等其它设置），首次启动及 `on_start_game`、`on_back_title`/`reset` 处理；离开关卡或停用恢复进入前的 regular/final 值。联机房间/在线不改设置。实测真实 0.73：`MyCustomStage`（target15）`start()` 后 `target=15, regular=15, final=15`；t1 得分 14 未结束；到 15 得分记局 `total=1, score_list=[15]`，**记局后目标仍为 15**；调用辅助脚本 `reset` 后 `regular=25`（原值）且 `LevelName` 翻译键已撤销。`final` 默认原值就是 15，恢复正常。
+   - **本地工具 `local_target_score`（离线目标分规则）**：模板从直接写地图分迁移到 `Game.request_match_settings({"regular_set_score":TARGET, "final_set_score":TARGET})` + 在需要时 `Game.apply_match_settings_to_map()`；仅离线、遵守 `STAGE_ONLY`；离开允许模式/`reset` 恢复原值。实测真实 0.73 运行时：标题 Stage 规则生效 `map_target=15`，reset 回 25，重新 apply 再回 15。仍只改离线本地，不作用于房间/联机/回放。
+   - 默认行为：不改游戏全局默认 MatchSettings（仍 25/15/无限等）；只有安装并启用关卡/规则时在适用离线场景生效，停用/卸载恢复。
+3. **0.73 球员/AI/动作语义对齐**
+   - `atk_rpc` 新增后排拦截（`player.gd:669-715` `is_back_row_attack_blocked()`）：违规后排起跳被静默 return 并播 error 音。BMM 原有 `native atk` 仍生成 `player.atk_rpc(Player.AtkType.X)`，默认遵守官方规则、不绕过；新增可选 `native atk_force`（`player.atk(type, true)`，仅单机离线明确要无视后排规则时使用，联机勿用）。`is_block` 受 `can_block_by_rule()` 门控（后排可能 false），AI 完美拦网由官方 `can_open_perfect_block_ai` 管；`dash_jump()` 是 0.73 新增 ActionNode AI 后排助跑冲刺跳方法，已作为 optional native `dash_jump` 暴露并给 AI 提示词。完美格挡 `dash` 仍只位移；AI 提示词/文档将 dig 锁从旧 0.6s 更正为 **0.15s**（`ball.gd:45`），并注明默认 Glow 成功反馈走 `defend.modulate` 2.6→淡出而不是 `perfect_outline`。
+   - 已实测真实 0.73 编译：`player.atk(Player.AtkType.Normal, true)` + `dash_jump()` 自定义 ActionNode 脚本编译 0 错；v6.1 生成头部/球员脚本编译 0 错。旧 `v41_demo` 生成并安装后，`PlayerConfig.get_all_configs()` 读到 `MyV41Demo`，`description` 114 字，`load()` Action 脚本 `can_instantiate()=true`。AI mock 玩家积木+进阶脚本在 0.73 下校验/编译/应用/重置通过。
+   - 未实测完整后排规则对局（真实多局触发 atk_rpc 拦截/新人机 AI 助跑战术、复杂技能 `is_block`/完美拦网连段）；静态源码+编译+加载已验证，需真机/完整对局验收。
+4. **设置/菜单/接口与 0.73 其它变化检查**
+   - `Scene/Setting/setting.gd` 与 0.72.10 字节相同；`GameCanvs` 设置页仍 `["音量","游戏","显示","操作","按键","音乐库","字体库","Mod"]`（实测 0.73 启动探测）。0.73 `GameCanvs` 新增比赛设置面板 / 暂停接管 / 回放处理逻辑，BMM 的 aux 脚本仍正常加载；BMM 无 `is_stop`/暂停接管依赖。`ModLoader` 仅错误文案改 `TranslationServer.translate`、接口未变；3 个 Accessory 内置脚本、`accessory_config.gd`、`accessory.gd`、`one_accessory_button.gd`、`accessory_control.gd` 与 0.72.10 字节相同；`LevelName`/`PlayerConfig.description` 是唯一需要内容改变的新接口。shortcut/quick chat 默认消息改为 `MsgQuickChat*` 键，BMM `local_quick_replies` 的用户短语为自定义文本，`tr(自定义)` 返回原文，实测装后 5 个按钮文本/消息与 reset 回游戏默认 5 个 `MsgQuickChat*` 键均正确；无硬编码旧默认中文。语音/新动作/Buff 资源/回放/皮肤整替/服务器同步仍未做，边界同下。
+5. **0.73 实测清单（真实 Steam `game.exe --headless --fixed-fps 60`，D 盘隔离 appdata，无 SCRIPT/Parse ERROR）**
+   - 版本探测：`game_version=0.73.0 engine=4.6-stable (official) bmm=true bmm_booted=true`。
+   - `_bmm6_probe.gd` 安装/导出：Dress `MyHaloCharm`、Tail `MyStarTrail`、LineTail `MyRibbonTail`、关卡 `MyCustomStage`（现在 6 文件含 `.gd`）、`v41_demo` 球员（`MyV41Demo`）全部校验 0 错、安装并导出 zip。
+   - `_bmm61_runtime.gd` 二次启动：3 饰品 `type=0/2/3, config_display=<id>, tr_label=中文显示名, tex_load=true, inst=true, has_tex=true, unlocked=true`；关卡 `display=我的挑战关卡, aux=true`，启动/记局/复位实测如上；球员配置 `description_len=114, action_load=true, can_inst=true`。
+   - `_bmm5_local_probe.gd` + `_bmm5_runtime_probe.gd`：7 个本地工具/聊天/快捷/背景/HUD/BGM（合成/WAV/OGG/MP3）/目标规则/自定义脚本在 0.73 全链路通过；快捷还原为 `MsgQuickChat*` 键正确；目标规则更正为标题 `map_target=15`、reset 25、reapply 15（初跑标题 5 是早期模板未在设置变化后主动 apply map，已补 `Game.apply_match_settings_to_map()` 并复测；记录 `_bmm5_runtime_probe` 的 `orig` 打印为旧变量名 `<null>` 属探针旧字段，非功能失败）。
+   - AI mock 0.73：`_bmm6_ai_probe.gd` 装扮 Dress→Tail 切换/应用、关卡生成/应用/预览含 `.gd` 全部通过（提示词 4443/2110 字符含 0.73 说明）；旧球员 `_bmm_ai_probe2.gd` 草稿校验/应用通过。
+   - 限制：真实线上模型未验；Android 0.73 APK 真机/触屏布局未验（本机 Steam 已为 0.73.0，实测是真实 Steam Windows 运行时，非恢复项目/模拟器）；完整后排规则对局、所有角色 Glow/AI 拦网/助跑组合、多人联机、旧版兼容未测/不做。
+
+---
+
+## 〇、v6.0 类型地图与新增真实类型（历史基线，0.73 适配见上）
 
 ### 1. 本地 Mod 类型地图（0.72.10 源码依据）
 
