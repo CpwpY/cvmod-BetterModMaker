@@ -1,18 +1,38 @@
-# 模组工坊（BetterModMaker）v6.1.0（仅适配 0.73.0）
+# 模组工坊（BetterModMaker）v6.1.1（适配 0.73.x：0.73.0–0.73.2）
 
 《赛博排球》游戏内的**类型化本地 Mod 工坊**：从游戏实际资源加载器出发，按 Mod 类型制作——球员/角色、**装扮/饰品（新增饰品/粒子尾迹/飘带）**、**关卡/挑战（新增可玩关卡）**、本地工具/脚本。全部**纯本机、单机、无需服务器**；内接 BYOK AI，按当前类型的 API/资源规范生成草稿，校验、预览后由你确认应用。
 
 - 入口：**设置 → Mod → 「模组工坊（BetterModMaker）」**
 - 作者：CPY
-- 版本：**6.1.0**（2026-12-23）
-- 适配：**仅赛博排球 0.73.0**（不做旧版兼容）；本版在**真实 Steam 0.73.0**（Godot 4.6，D 盘隔离 appdata）实测
+- 版本：**6.1.1**（2026-12-31）
+- 适配：**赛博排球 0.73.x（0.73.0–0.73.2）**，不做 0.72 及更早兼容；0.73.0 在真实 Steam 实测（v6.1.0 历史），**0.73.2 本轮用官方 Godot 4.6 运行 `cybervolley0732_pc` 隔离副本实测**；0.73.1 仅静态/随 0.73.2 回归覆盖，未单独跑 0.73.1 运行时。
 - 只做本机单机可用的 Mod；不做服务器端/联机同步 Mod。
 
 > v6.0 方向修正：不再把已有 mod 换个皮当新类型。v5 的 7 个模板保留为“本地工具/脚本”类但不再是主卖点；主能力改为真正新增游戏对象的**装扮/饰品**与**关卡/挑战**。4.x 球员功能与旧项目保留兼容。
 
 ---
 
-## 零、v6.1.0：0.73.0 适配（当前版本，仅此版）
+## 零、v6.1.1：0.73.1/0.73.2 兼容回归（当前版本，patch）
+
+> 触发：GitHub 最新 APK v0.73.2（2026-12-28），本机 Steam 仍 0.73.1。核对 `release_0.73.2_recon.md`、`cybervolley0732` 与 `cybervolley0732_pc`，按用户要求只读原始恢复源；测试用自建隔离副本 `cybervolley-collection/_bmm0732_proj` → `_bmm0732_run/_bmm0732_main/{Roaming,Local,Home}`，不碰真实 C 盘 appdata/其它 mod。旧 6.1.0 源+zip 备份 `mods/_archive/BetterModMaker_6.1.0_pre_0.73.2_20261231/`（12 文件；源 SHA-256 `9124981b…2d3417` 与 mirror 原版一致，zip SHA-256 `ebe511cb…5e3334b4`）。
+
+### 0.1 0.73.2 变化核对结论（无新 API 硬依赖）
+
+- **装饰透明度**：0.73.2 `PlayerManager.SelfAccessoryAlpha`/`OtherAccessoryAlpha` + `get_accessory_alpha_for(player)`；`AccessoryNode.refresh_alpha()` 只写节点 `modulate.a = _hit_alpha_factor × 官方透明度`。BMM 生成物只产出 `AccessoryConfig`（含可调 `base_alpha`、`color`）、`.res` 贴图与解锁/Ace 键脚本，**不引用、不写入** `AccessoryAlpha`/`SelfAccessoryAlpha`/`OtherAccessoryAlpha`/`accessory_node.modulate`；生成饰品的 `base_alpha`/颜色只落在 `Accessory` 内部 `sprite.modulate.a`/`self_modulate`，位于官方 `AccessoryNode` 透明度乘数之下，因此二者是相乘共存而不是互相覆盖。实测见 0.2。
+- **弹反规则**：0.73.2 `PARRY_MIN_BALL_SPEED 1500→2000`、`is_parry_ball()`/`is_parry_forbidden()`、`Team.is_in_no_parry_zone()`、`MatchSettings.no_parry_zone_percent`（默认 0，-100..100）。BMM 是 Mod 生成器而非战斗/弹反逻辑，全文件没有被删除/改名的旧弹反符号硬引用；**生成物中的关卡/目标分只通过 `Game.request_match_settings` 写 `regular_set_score`/`final_set_score` 两个键**，不会重放旧 `DEFAULTS`、不会把新字段清掉。因此用户在进入前设置的 `no_parry_zone_percent`（含 ±20）及其它 0.73.2 新设置按原值保留；`match_settings.replace()` 用 `parse_patch` 局部合并，未知/未提交键不变。目标分模板只在离线允许场景修改目标分，恢复时也只回写 regular/final，不碰 no_parry。实测见 0.2。
+- **其它**：`Game/Game.gd` 0.73.2 仅版本号；`ModLoader`、`AccessoryConfig`、`UnlockedAccessory`、内置 Accessory 脚本、`LevelManager`、`action_node.gd`（相对 0.73.1 同哈希）、`player_atk_add_force` 事件签名、`BaseLevel` 均未改；BMM 的 `PlayerConfig.description`、Ace/LevelName 翻译、`atk_force`/`dash_jump` 等 0.73.0/0.73.1 对齐继续有效。0.73.2 测试源 `Game.version="0.73.2"`、`SelfAccessoryAlpha` 存在、默认 `no_parry=0`。
+
+### 0.2 本轮修复与实测（D 隔离，官方 Godot 4.6-stable `--headless --fixed-fps 60`）
+
+- **实际修复（v6.1.1）**：v6.1.0 的 `_normalize_accessory_project` / `_acc_saving_config` / `_acc_asset_state_text` 用 `p.get("assets", {}) is Dictionary` 判断，再索引 `p["assets"]`。在无自定义贴图的饰品工程里，第一次规范化会 `erase("assets")`，再进编辑器/校验/生成时缺键，0.73.2 实测重复规范化刷 **21 条 `SCRIPT ERROR: Invalid access to property or key 'assets'`**（虽然文件仍导出，但日志不干净，属真实缺陷）。v6.1.1 改为 `p.get("assets") is Dictionary` 正确缺键短路；重跑生成/安装/导出**日志 `SCRIPT ERROR`/`Parse Error`/`Invalid access` 为 0**。修复后用 `game.out` 与生成文件复验。
+- **过时声明**：源码头、AI prompts（球员/本地/饰品/关卡）、生成 ActionNode 头部、Accessory 解锁脚本头、Level 辅助脚本头、生成 README 的版本/兼容声明由 `v6.1.0 / 仅 0.73.0` 更新为 **`v6.1.1 / 适配 0.73.x`**；`local_target_score` 模板的说明/描述文案改述 MatchSettings 与 no_parry 保持（模板代码在 6.1.0 已是 MatchSettings 版本）。旧工程导入/JSON 字段/项目结构/类型参数默认未改；旧 `project.json` 可被 `_normalize_project` 读取。
+- **真实 0.73.2 生成**（`_bmm0732_gen.gd`）：Dress `MyHaloCharm`（参数 `alpha=0.72`、`color=#ffb347`，程序化贴图）、Tail `MyStarTrail`（自定义 PNG → `.res`）、LineTail `MyRibbonTail`、关卡 `MyCustomStage`、球员模板 `MyIce`、`MyV41Demo` 全部校验 0 错 → 安装 → 导出 zip；非法颜色/base_size 与 target_score 反例仍被拒；类型列表仍 4 类、本地模板仍 7 个。
+- **饰品与透明度（0.73.2 运行时）**：3 个生成饰品 `AccessoryConfig` 全部可加载/实例化/贴图非空，`Ace` 译文分别「我的光环挂件/我的星屑尾迹/我的飘带拖尾」且 `UnlockedAccessory` 已解锁；解锁脚本加载无错。用游戏真实 `LevelManager.load_new_player` 在真实 `base_map` 上加载本地 `MainAtker`（置 `Player.State.Player`）与其他 `SubAtker`，挂 `MyHaloCharm`+`MyStarTrail` 到自己、`MyRibbonTail` 到其他：自己/其他节点初始 alpha **0.400/0.900**；只改 Other→0.3 得 **0.400/0.300**；只改 Self→0.65 得 **0.650/0.300**；自己受击压暗 `set_hit_dimmed(true)` 得 **0.130**、其他仍 0.300、饰品自身 `sprite.modulate.a` 始终 **0.720**（生成时 base_alpha 未被官方或挂件脚本覆盖）；恢复后 0.650。生成饰品 RGB `self_modulate=(1,1,1,1)`、颜色/贴图正常，用户透明度与受击压暗由官方乘在外层。**结论：可与 0.73.2 自己/其他装饰透明度及受击压暗共存，生成物不覆盖用户透明度。**
+- **关卡与 no_parry / 其他比赛设置（0.73.2 运行时）**：进入前用官方 API 设 `regular_set_score=21, final_set_score=13, no_parry_zone_percent=20, court_size_factor=1.25, net_height_factor=0.9, ball_size_factor=1.2, match_count=3, serve_rotation=true, back_row_count=1, back_row_line_percent=35`。`await MyCustomStage.start()` 后：地图目标 `15`、regular/final=15/15；**no_parry=20 及其余 8 项用户设置全部保持原值**，`apply_match_settings_to_map` 无报错。第一局自己 14 分不结束，到 15 分记局 `total_score=1, score_list=[15]`，记局后目标仍 15、no_parry 仍 20；第二局让对方赢（系列 1:1，未触发通关离开），目标仍 15，regular/final=15/15，no_parry=20、场地/网高/球大小/轮转/后排等均未丢。调用关卡辅助脚本的离场恢复处理后面板 regular/final 回原值 21/13，**no_parry=20、场地1.25、网高0.9、球1.2、match_count3、轮转、后排1/线35 全部保持**。再把 `no_parry` 改为 **-20** 重新进入：目标再次同步 15/15，**-20 与其它设置保持**；记局后目标仍 15、no_parry 仍 -20；离开恢复 21/13，**-20 仍保持**；`reset` 后移除 `LevelName` 译文而 -20/其他值不动。**结论：0.73.2 的 no_parry ±20 和新设置字段不会导致生成关卡报错、丢失或被覆盖。**
+- **模板/原语编译（0.73.2）**：安装后的 `MyIce.gd`（7,435B，含 `func player_atk_add_force(type: Player.AtkType, force: BaseForce)`）与 `MyV41Demo.gd`（13,453B，含 `player_atk_add_force`/AI 等）`GDScript.reload()` 均 **err=0**，头部为 v6.1.1；`PlayerConfig.description` 31/114 字非空。另用 BMM `_generate_action_script()` 对 v41 工程追加 `native atk` 与 `native dash_jump` 积木（不落盘安装），生成 **13,505B** 脚本同时含 `player.atk_rpc(Player.AtkType.Normal)`、`func player_atk_add_force(...)`、`dash_jump()`，新建 `GDScript.reload()` **err=0**。`local_target_score` 模板校验 0 错，生成 2,390B，含 `Game.request_match_settings`/`Game.apply_match_settings_to_map`，编译通过。1500→2000 弹反门槛变更不触及这些模板代码（无旧阈值硬编码），无需改模板；本轮不声称验证了实际弹反手感/禁区内行为，那是游戏/战斗 mod 范围。
+- **0.73.0/0.73.1 说明**：6.1.0 已在真实 Steam 0.73.0 完成饰品/关卡/模板/本地工具/AI mock 回归（见 `bettermodmaker.md` 6.1.0 节与 `_bmm0732` 不覆盖历史证据）；6.1.1 是缺陷修复+声明更新，不改 0.73.0/0.73.1 接口行为。0.73.1 无单独运行时（Steam 仍 0.73.1 但本机现已在0.73.2工程回归；0.73.1→0.73.2 相关文件已核对，静态兼容）。**未测**：Android 0.73.2 真机/触屏、真实 Steam 0.73.2（本机 Steam 仍 0.73.1，0.73.2 是官方 Godot 跑恢复源 PC 副本，非官方可执行包）、真实线上模型、真实联机/房间、完整一局手动操作与弹反体验、自定义贴图 JPG/WEBP 本轮未重测（6.1.0 仅 PNG）。
+
+### 历史基线：v6.1.0 的 0.73.0 适配
 
 > 用户拍板只适配 0.73.0、不做旧版兼容。旧 v6.0.0 源码/发布包备份在 `mods/_archive/BetterModMaker_6.0.0_pre_0.73_20261223/`。功能集合与默认行为保持 v6.0；以下是对齐 0.73 源码变化的必要改动。
 
